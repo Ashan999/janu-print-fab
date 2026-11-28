@@ -571,13 +571,13 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
       {loading ? (
         <div
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3"
           aria-label={t('gallery.loading')}
         >
           {[1, 2, 3].map((number) => (
             <div
               key={number}
-              className="bg-gray-100 animate-pulse h-96 rounded-2xl"
+              className="aspect-[3/4] animate-pulse rounded-2xl bg-gray-100 sm:aspect-auto sm:h-96"
             />
           ))}
         </div>
@@ -615,7 +615,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {shownProducts.map((product) => {
               const availableSizes = product.available_sizes || ALL_SIZES
               const soldOut = availableSizes.length === 0
@@ -642,44 +642,44 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                   key={product.id}
                   className="animate-card-in bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col"
                 >
-                  <div className="aspect-square bg-gray-100 relative overflow-hidden">
+                  <div className="aspect-[4/3] bg-gray-100 relative overflow-hidden sm:aspect-square">
                     <button type="button" onClick={() => setImageViewer({ items: productImages, index: 0 })} aria-label={`View images for ${product.title}`} className="h-full w-full cursor-zoom-in">
                       <img src={product.image_url} alt={product.title} loading="lazy" decoding="async" className={`h-full w-full object-cover transition duration-300 ${soldOut ? 'opacity-50 grayscale' : 'hover:scale-105'}`} />
                     </button>
 
-                    {!isAdmin && <button type="button" onClick={() => void toggleWishlist(product)} aria-label={wishlistIds.includes(String(product.id)) ? `Remove ${product.title} from favorites` : `Add ${product.title} to favorites`} aria-pressed={wishlistIds.includes(String(product.id))} className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
-                      <Heart className={`h-5 w-5 ${wishlistIds.includes(String(product.id)) ? 'fill-rose-600 text-rose-600' : ''}`} />
+                    {!isAdmin && <button type="button" onClick={() => void toggleWishlist(product)} aria-label={wishlistIds.includes(String(product.id)) ? `Remove ${product.title} from favorites` : `Add ${product.title} to favorites`} aria-pressed={wishlistIds.includes(String(product.id))} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:right-3 sm:top-3 sm:h-10 sm:w-10">
+                      <Heart className={`h-4 w-4 sm:h-5 sm:w-5 ${wishlistIds.includes(String(product.id)) ? 'fill-rose-600 text-rose-600' : ''}`} />
                     </button>}
 
-                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                      <span className="bg-white/95 backdrop-blur text-gray-900 text-xs font-semibold px-2.5 py-1 rounded-full shadow-sm">
+                    <div className="absolute left-2 right-12 top-2 flex flex-wrap gap-1 sm:left-3 sm:right-auto sm:top-3 sm:gap-1.5">
+                      <span className="rounded-full bg-white/95 px-1.5 py-0.5 text-[9px] font-semibold text-gray-900 shadow-sm backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">
                         {tl('audience', product.audience || 'Male')}
                       </span>
 
-                      <span className="bg-black/80 backdrop-blur text-white text-xs font-medium px-2.5 py-1 rounded-full">
+                      <span className="rounded-full bg-black/80 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">
                         {tl('shirt', product.shirt_type || 'Crew neck')}
                       </span>
 
-                      <span className="bg-indigo-700/90 backdrop-blur text-white text-xs font-medium px-2.5 py-1 rounded-full">
+                      <span className="hidden rounded-full bg-indigo-700/90 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:inline-flex sm:px-2.5 sm:py-1 sm:text-xs">
                         {getProductAgeGroup(product)}
                       </span>
                     </div>
 
                     {soldOut && (
-                      <span className="absolute top-3 right-3 bg-red-700 text-white text-xs font-bold px-3 py-1 rounded-full">
+                      <span className="absolute right-2 top-2 rounded-full bg-red-700 px-2 py-1 text-[10px] font-bold text-white sm:right-3 sm:top-3 sm:px-3 sm:text-xs">
                         {t('product.soldOut')}
                       </span>
                     )}
                   </div>
 
-                  <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
+                  <div className="flex flex-1 flex-col justify-between space-y-3 p-2 sm:space-y-4 sm:p-4">
                     <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <h3 className="font-semibold text-gray-900 break-words">
+                      <div className="flex flex-col items-start justify-between gap-1 sm:flex-row sm:gap-3">
+                        <h3 className="break-words text-sm font-semibold text-gray-900 sm:text-base">
                           {product.title}
                         </h3>
 
-                        <span className="font-bold text-lg text-gray-900 whitespace-nowrap">
+                        <span className="whitespace-nowrap text-base font-bold text-gray-900 sm:text-lg">
                           {priceAvailable ? formatPrice(displayPrice) : t('product.priceOnRequest')}
                         </span>
                       </div>
@@ -690,7 +690,8 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </p>
                       )}
 
-                      {Array.isArray(product.keywords) &&
+                      {isAdmin &&
+                        Array.isArray(product.keywords) &&
                         product.keywords.length > 0 && (
                           <div
                             className="mt-2 flex flex-wrap gap-1.5"
@@ -707,8 +708,8 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                           </div>
                         )}
 
-                      <div className="mt-4">
-                        <div className="mb-2 flex items-center gap-2 text-sm text-gray-700">
+                      <div className="mt-3 sm:mt-4">
+                        <div className="mb-2 flex items-center gap-2 text-xs text-gray-700 sm:text-sm">
                           <span>{t('product.color')}</span>
 
                           <span className="font-semibold">
@@ -726,12 +727,12 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         />
                       </div>
 
-                      <div className="mt-4">
-                        <label className="text-sm text-gray-700 block mb-2">
+                      <div className="mt-3 sm:mt-4">
+                        <label className="mb-2 block text-xs text-gray-700 sm:text-sm">
                           {t('product.size')}
                         </label>
 
-                        <div className="flex gap-2">
+                        <div className="flex gap-1 sm:gap-2">
                           {ALL_SIZES.map((size) => {
                             const available = availableSizes.includes(size)
                             const selected =
@@ -750,7 +751,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                                     size
                                   )
                                 }
-                                className={`h-10 min-w-10 flex-1 rounded-lg border text-sm font-semibold transition focus-visible:ring-2 ring-indigo-500 disabled:cursor-not-allowed ${
+                                className={`h-8 min-w-0 flex-1 rounded-md border text-xs font-semibold transition focus-visible:ring-2 ring-indigo-500 disabled:cursor-not-allowed sm:h-10 sm:min-w-10 sm:rounded-lg sm:text-sm ${
                                   !available
                                     ? 'border-gray-200 bg-gray-50 text-gray-400 line-through'
                                     : selected
@@ -765,25 +766,25 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </div>
                       </div>
 
-                      <div className="mt-4 flex items-center justify-between gap-3">
-                        <span className="text-sm text-gray-700">Quantity</span>
-                        <div className="inline-flex h-10 items-center rounded-lg border border-gray-300 bg-white">
+                      <div className="mt-3 flex items-center justify-between gap-1 sm:mt-4 sm:gap-3">
+                        <span className="text-xs text-gray-700 sm:text-sm">Quantity</span>
+                        <div className="inline-flex h-8 items-center rounded-lg border border-gray-300 bg-white sm:h-10">
                           <button
                             type="button"
                             aria-label={`Decrease ${product.title} quantity`}
                             disabled={selectedQuantity <= 1}
                             onClick={() => handleSelect(product.id, 'quantity', selectedQuantity - 1)}
-                            className="flex h-10 w-10 items-center justify-center rounded-l-lg text-gray-700 hover:bg-gray-50 disabled:text-gray-300"
+                            className="flex h-8 w-8 items-center justify-center rounded-l-lg text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
                           >
                             <Minus className="h-4 w-4" />
                           </button>
-                          <span aria-live="polite" className="min-w-8 text-center text-sm font-semibold text-gray-900">{selectedQuantity}</span>
+                          <span aria-live="polite" className="min-w-6 text-center text-xs font-semibold text-gray-900 sm:min-w-8 sm:text-sm">{selectedQuantity}</span>
                           <button
                             type="button"
                             aria-label={`Increase ${product.title} quantity`}
                             disabled={selectedQuantity >= 99}
                             onClick={() => handleSelect(product.id, 'quantity', selectedQuantity + 1)}
-                            className="flex h-10 w-10 items-center justify-center rounded-r-lg text-gray-700 hover:bg-gray-50 disabled:text-gray-300"
+                            className="flex h-8 w-8 items-center justify-center rounded-r-lg text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -795,7 +796,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                       type="button"
                       onClick={() => handleAdd(product)}
                       disabled={soldOut}
-                      className={`min-h-12 w-full rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition active:scale-[0.98] focus-visible:ring-2 ring-indigo-500 ${
+                      className={`flex min-h-10 w-full items-center justify-center gap-1 rounded-lg text-xs font-semibold transition active:scale-[0.98] focus-visible:ring-2 ring-indigo-500 sm:min-h-12 sm:gap-2 sm:rounded-xl sm:text-sm ${
                         soldOut
                           ? 'bg-gray-200 text-gray-600 cursor-not-allowed'
                           : !priceAvailable
@@ -812,7 +813,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </>
                       ) : (
                         priceAvailable ? <>
-                          <ShoppingBag className="w-5 h-5" />
+                          <ShoppingBag className="h-4 w-4 sm:h-5 sm:w-5" />
                           {t('product.add')}
                         </> : <>{t('product.askForPrice')}</>
                       )}
