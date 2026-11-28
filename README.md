@@ -40,6 +40,8 @@ supabase/migrations/202611280005_delivery_charges_and_cod_orders.sql
 
 These additive migrations preserve existing order/catalog rows. They assume the listed core tables and current `place_order(...)` function exist. Confirm the production project's actual schema and policies before applying, since this repository has no live database schema export.
 
+After migration 006, apply `supabase/migrations/202611290001_product_color_options.sql` to enable admin-managed shirt colors (add/edit, availability, shade, and order).
+
 The migration creates or configures these buckets:
 
 - `gallery-images`: public reads, administrator-only uploads and changes.

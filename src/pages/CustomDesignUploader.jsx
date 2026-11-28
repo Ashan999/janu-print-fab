@@ -5,11 +5,11 @@ import { useCart } from '../context/CartContext'
 import { useLang } from '../i18n/LanguageContext'
 import { useToast } from '../components/ToastContext'
 import ColorSwatches, { COLOR_HEX } from '../components/ColorSwatches'
+import { DEFAULT_PRODUCT_COLORS } from '../lib/productColors'
 import { formatPrice } from '../config'
 import { getPricingRules, calculateProductPrice, createPricingSnapshot } from '../lib/pricing'
 
 const SIZES = ['S', 'M', 'L', 'XL', 'XXL']
-const COLORS = ['Black', 'White', 'Navy', 'Charcoal', 'Red', 'Olive']
 const LOCATIONS = ['Front', 'Back', 'Left Chest', 'Right Chest', 'Sleeve']
 const PRINT_SIZES = ['A5', 'A4', 'A3', 'Custom']
 
@@ -21,6 +21,7 @@ export default function CustomDesignUploader({ user, onOpenAuth, onOpenCart }) {
   const [previewUrl, setPreviewUrl] = useState('')
   const [designPath, setDesignPath] = useState('')
   const [color, setColor] = useState('Black')
+  const [colorOptions, setColorOptions] = useState(DEFAULT_PRODUCT_COLORS)
   const [size, setSize] = useState('L')
   const [printLocations, setPrintLocations] = useState([{ location: 'Front', method: 'DTF', size: 'A4' }])
   const [pricingRules, setPricingRules] = useState([])
@@ -35,11 +36,33 @@ export default function CustomDesignUploader({ user, onOpenAuth, onOpenCart }) {
   const previewUrlRef = useRef('')
 
   useEffect(() => {
+    let active = true
+    void supabase
+      .from('product_color_options')
+      .select('name,hex_color,is_active,sort_order')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          console.error('Could not load available shirt colors:', error)
+          setColorOptions(DEFAULT_PRODUCT_COLORS)
+          return
+        }
+        const availableColors = data || []
+        setColorOptions(availableColors)
+        setColor((currentColor) =>
+          availableColors.some((option) => option.name === currentColor)
+            ? currentColor
+            : availableColors[0]?.name || ''
+        )
+      })
     void getPricingRules().then(({ rules, error }) => {
       if (error) setErrorMsg('Current printing prices could not be loaded. Please try again shortly.')
       else setPricingRules(rules || [])
     })
     return () => {
+      active = false
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
     }
   }, [])
@@ -112,6 +135,10 @@ export default function CustomDesignUploader({ user, onOpenAuth, onOpenCart }) {
   const addDesignToCart = () => {
     if (!designPath) {
       setErrorMsg(t('err.design'))
+      return
+    }
+    if (!colorOptions.some((option) => option.name === color)) {
+      setErrorMsg('No shirt colors are currently available. Please contact the shop.')
       return
     }
     const printRequirements = printLocations
@@ -255,7 +282,8 @@ export default function CustomDesignUploader({ user, onOpenAuth, onOpenCart }) {
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-800">
               <span>{t('custom.shirtColor')}</span><span>{tl('color', color)}</span>
             </div>
-            <ColorSwatches colors={COLORS} value={color} onChange={setColor} />
+            <ColorSwatches colors={colorOptions} value={color} onChange={setColor} disabled={!colorOptions.length} />
+            {!colorOptions.length && <p role="alert" className="mt-2 text-sm text-red-700">No shirt colors are currently available. Please contact the shop.</p>}
           </div>
           <div>
             <p className="mb-2 text-sm font-semibold text-gray-800">{t('product.size')}</p>
@@ -291,7 +319,7 @@ export default function CustomDesignUploader({ user, onOpenAuth, onOpenCart }) {
               <button type="button" onClick={() => setStep(1)} className="min-h-11 rounded-xl border border-gray-300 px-4 py-2 font-semibold text-gray-800 focus-visible:ring-2 ring-indigo-500">
                 {t('custom.back')}
               </button>
-              <button type="button" onClick={() => setStep(3)} className="min-h-11 rounded-xl bg-black px-5 py-2 font-semibold text-white focus-visible:ring-2 ring-indigo-500">
+              <button type="button" disabled={!colorOptions.some((option) => option.name === color)} onClick={() => setStep(3)} className="min-h-11 rounded-xl bg-black px-5 py-2 font-semibold text-white focus-visible:ring-2 ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">
                 {t('custom.continue')}
               </button>
             </div>
@@ -305,7 +333,7 @@ export default function CustomDesignUploader({ user, onOpenAuth, onOpenCart }) {
           <div className="flex flex-col items-center gap-5 rounded-2xl bg-gray-50 p-5 sm:flex-row">
             <div
               className="relative flex h-56 w-48 shrink-0 items-center justify-center rounded-[2.5rem] border border-gray-300 shadow-sm"
-              style={{ backgroundColor: COLOR_HEX[color] }}
+              style={{ backgroundColor: colorOptions.find((option) => option.name === color)?.hex_color || COLOR_HEX[color] || '#111111' }}
               aria-label={`${t('custom.previewFor')} ${tl('color', color)}`}
             >
                 {!printLocations.some((location) => location.location === 'Front') ? (

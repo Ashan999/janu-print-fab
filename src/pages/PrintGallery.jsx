@@ -5,6 +5,7 @@ import { useLang } from '../i18n/LanguageContext'
 import { useToast } from '../components/ToastContext'
 import { useShopSettings } from '../lib/useShopSettings'
 import ColorSwatches from '../components/ColorSwatches'
+import { DEFAULT_PRODUCT_COLORS } from '../lib/productColors'
 import { formatPrice } from '../config'
 import {
   ShoppingBag, Sparkles, Check, Truck, BadgeCheck, MessageCircle, Landmark, Heart,
@@ -13,7 +14,6 @@ import {
 import { getPricingRules, calculateProductPrice } from '../lib/pricing'
 import { createPricingSnapshot } from '../lib/pricing'
 
-const COLORS = ['Black', 'White', 'Navy', 'Charcoal', 'Red', 'Olive', 'Heather Gray']
 const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
 const PAGE_SIZE = 9
 const getProductAgeGroup = (product) =>
@@ -24,6 +24,7 @@ const getProductAgeGroup = (product) =>
 export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin = false }) {
   const [products, setProducts] = useState([])
   const [pricingRules, setPricingRules] = useState([])
+  const [colorOptions, setColorOptions] = useState(DEFAULT_PRODUCT_COLORS)
 
   const [activeAudiences, setActiveAudiences] = useState(['Male', 'Female', 'Kids'])
   const [activeAgeGroups, setActiveAgeGroups] = useState([
@@ -70,6 +71,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       { data: catData, error: catErr },
       { data: pricingData, error: pricingErr },
       { data: imageData, error: imageErr },
+      { data: colorData, error: colorError },
     ] = await Promise.all([
       supabase
         .from('products')
@@ -83,6 +85,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
       getPricingRules(),
       supabase.from('product_images').select('product_id,image_url,role,sort_order').order('sort_order', { ascending: true }),
+      supabase.from('product_color_options').select('id,name,hex_color,is_active,sort_order').eq('is_active', true).order('sort_order', { ascending: true }),
     ])
 
     if (catErr) {
@@ -105,6 +108,13 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       setProductImageRows([])
     } else {
       setProductImageRows(imageData || [])
+    }
+
+    if (colorError) {
+      console.error('Could not load available shirt colors:', colorError)
+      setColorOptions(DEFAULT_PRODUCT_COLORS)
+    } else {
+      setColorOptions(colorData || [])
     }
 
     if (catData?.length) {
@@ -137,7 +147,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
             const sizes = product.available_sizes || ALL_SIZES
 
             next[product.id] = {
-              color: 'Black',
+              color: colorData?.find((color) => color.is_active)?.name || 'Black',
               size: sizes.includes('L') ? 'L' : sizes[0] || '',
               quantity: 1,
             }
@@ -619,6 +629,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
             {shownProducts.map((product) => {
               const availableSizes = product.available_sizes || ALL_SIZES
               const soldOut = availableSizes.length === 0
+              const noAvailableColors = colorOptions.length === 0
 
               const selection = selections[product.id] || {
                 color: 'Black',
@@ -718,12 +729,12 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </div>
 
                         <ColorSwatches
-                          colors={COLORS}
+                          colors={colorOptions}
                           value={selection.color}
                           onChange={(color) =>
                             handleSelect(product.id, 'color', color)
                           }
-                          disabled={soldOut}
+                          disabled={soldOut || noAvailableColors}
                         />
                       </div>
 
@@ -795,9 +806,9 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                     <button
                       type="button"
                       onClick={() => handleAdd(product)}
-                      disabled={soldOut}
-                      className={`flex min-h-10 w-full items-center justify-center gap-1 rounded-lg text-xs font-semibold transition active:scale-[0.98] focus-visible:ring-2 ring-indigo-500 sm:min-h-12 sm:gap-2 sm:rounded-xl sm:text-sm ${
-                        soldOut
+                      disabled={soldOut || noAvailableColors}
+                      className={`flex min-h-9 w-full items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition active:scale-[0.98] focus-visible:ring-2 ring-indigo-500 sm:min-h-11 sm:gap-2 sm:rounded-xl sm:text-sm ${
+                        soldOut || noAvailableColors
                           ? 'bg-gray-200 text-gray-600 cursor-not-allowed'
                           : !priceAvailable
                             ? 'bg-indigo-700 text-white hover:bg-indigo-800'

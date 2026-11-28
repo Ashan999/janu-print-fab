@@ -253,6 +253,12 @@ export default function AdminDashboard({
   const [products, setProducts] = useState([])
   const [productPrintConfigs, setProductPrintConfigs] = useState({})
   const [categories, setCategories] = useState([])
+  const [colorOptions, setColorOptions] = useState([])
+  const [colorSettingsError, setColorSettingsError] = useState('')
+  const [colorDraftName, setColorDraftName] = useState('')
+  const [colorDraftHex, setColorDraftHex] = useState('#111111')
+  const [editingColorId, setEditingColorId] = useState(null)
+  const [colorSaving, setColorSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [selectedOrderDetails, setSelectedOrderDetails] = useState(null)
   const [shopSettings, setShopSettings] = useState({
@@ -430,6 +436,19 @@ export default function AdminDashboard({
       setProductPrintConfigs(Object.fromEntries((printConfigData || []).map((config) => [String(config.product_id), config])))
     }
 
+    const { data: colorData, error: colorError } = await supabase
+      .from('product_color_options')
+      .select('id,name,hex_color,is_active,sort_order')
+      .order('sort_order', { ascending: true })
+    if (colorError) {
+      console.error('Could not load product color options:', colorError)
+      setColorOptions([])
+      setColorSettingsError('Color settings are unavailable. Apply the product color options migration to enable them.')
+    } else {
+      setColorOptions(colorData || [])
+      setColorSettingsError('')
+    }
+
     const { data: catData } =
       await supabase
         .from('category_settings')
@@ -550,6 +569,91 @@ export default function AdminDashboard({
         fetchAllData()
       }
     }
+
+  const resetColorEditor = () => {
+    setEditingColorId(null)
+    setColorDraftName('')
+    setColorDraftHex('#111111')
+  }
+
+  const handleSaveColorOption = async (event) => {
+    event.preventDefault()
+    const name = colorDraftName.trim()
+    if (!name || !/^#[0-9a-f]{6}$/i.test(colorDraftHex)) {
+      alert('Enter a color name and a valid 6-digit hex color.')
+      return
+    }
+    if (colorOptions.some((color) => color.name.toLocaleLowerCase() === name.toLocaleLowerCase() && color.id !== editingColorId)) {
+      alert('A color with this name already exists.')
+      return
+    }
+
+    setColorSaving(true)
+    const request = editingColorId
+      ? supabase.from('product_color_options').update({ name, hex_color: colorDraftHex, updated_at: new Date().toISOString() }).eq('id', editingColorId).select('id,name,hex_color,is_active,sort_order').single()
+      : supabase.from('product_color_options').insert({
+          name,
+          hex_color: colorDraftHex,
+          is_active: true,
+          sort_order: colorOptions.length ? Math.max(...colorOptions.map((color) => color.sort_order)) + 1 : 0,
+        }).select('id,name,hex_color,is_active,sort_order').single()
+    const { data, error } = await request
+    setColorSaving(false)
+    if (error) {
+      alert(`Could not save color: ${error.message}`)
+      return
+    }
+
+    setColorOptions((current) => {
+      const next = editingColorId
+        ? current.map((color) => color.id === editingColorId ? data : color)
+        : [...current, data]
+      return next.sort((a, b) => a.sort_order - b.sort_order)
+    })
+    resetColorEditor()
+  }
+
+  const handleToggleColorOption = async (item) => {
+    if (item.is_active && colorOptions.filter((color) => color.is_active).length <= 1) {
+      alert('Keep at least one color available for customers.')
+      return
+    }
+    const nextActive = !item.is_active
+    const { error } = await supabase
+      .from('product_color_options')
+      .update({ is_active: nextActive, updated_at: new Date().toISOString() })
+      .eq('id', item.id)
+    if (error) {
+      alert(`Could not update color availability: ${error.message}`)
+      return
+    }
+    setColorOptions((current) => current.map((color) => color.id === item.id ? { ...color, is_active: nextActive } : color))
+  }
+
+  const handleMoveColorOption = async (item, direction) => {
+    const currentIndex = colorOptions.findIndex((color) => color.id === item.id)
+    const targetIndex = currentIndex + direction
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= colorOptions.length) return
+
+    const currentItem = colorOptions[currentIndex]
+    const targetItem = colorOptions[targetIndex]
+    const { error } = await Promise.all([
+      supabase.from('product_color_options').update({ sort_order: targetItem.sort_order, updated_at: new Date().toISOString() }).eq('id', currentItem.id),
+      supabase.from('product_color_options').update({ sort_order: currentItem.sort_order, updated_at: new Date().toISOString() }).eq('id', targetItem.id),
+    ]).then((results) => ({ error: results.find((result) => result.error)?.error }))
+    if (error) {
+      alert(`Could not reorder colors: ${error.message}`)
+      void fetchAllData()
+      return
+    }
+
+    setColorOptions((current) => {
+      const next = [...current]
+      next[currentIndex] = { ...currentItem, sort_order: targetItem.sort_order }
+      next[targetIndex] = { ...targetItem, sort_order: currentItem.sort_order }
+      return next.sort((a, b) => a.sort_order - b.sort_order)
+    })
+  }
 
   const resetProductForm = () => {
     setEditingProduct(null)
@@ -1709,6 +1813,54 @@ export default function AdminDashboard({
               )}
             </div>
           </div>
+
+          <section className="md:col-span-2 rounded-2xl border border-gray-200 bg-white p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-bold text-gray-900">T-shirt colors</h2>
+                <p className="mt-1 text-xs text-gray-500">Add colors, edit their names or shades, turn availability on/off, and change their display order.</p>
+              </div>
+            </div>
+
+            {colorSettingsError && (
+              <p role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{colorSettingsError}</p>
+            )}
+
+            <form onSubmit={handleSaveColorOption} className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-gray-50 p-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+              <label className="text-xs font-medium text-gray-700">
+                Color name
+                <input required maxLength={40} value={colorDraftName} onChange={(event) => setColorDraftName(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm" placeholder="e.g. Sky Blue" />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium text-gray-700">
+                Color shade
+                <input aria-label="Color shade" type="color" value={colorDraftHex} onChange={(event) => setColorDraftHex(event.target.value)} className="h-10 w-14 cursor-pointer rounded border border-gray-300 bg-white p-1" />
+              </label>
+              <div className="flex gap-2">
+                <button type="submit" disabled={colorSaving || Boolean(colorSettingsError)} className="min-h-10 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">{colorSaving ? 'Saving…' : editingColorId ? 'Update color' : 'Add color'}</button>
+                {editingColorId && <button type="button" onClick={resetColorEditor} className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-700">Cancel</button>}
+              </div>
+            </form>
+
+            <div className="mt-4 space-y-2">
+              {colorOptions.map((item, index) => (
+                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 p-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span aria-hidden="true" className="h-6 w-6 shrink-0 rounded-full border border-gray-300" style={{ backgroundColor: item.hex_color }} />
+                    <span className="truncate text-sm font-semibold text-gray-900">{item.name}</span>
+                    <span className="text-xs text-gray-500">{item.hex_color}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>{item.is_active ? 'Available' : 'Unavailable'}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button type="button" aria-label={`Move ${item.name} up`} title="Move up" disabled={index === 0} onClick={() => void handleMoveColorOption(item, -1)} className="min-h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-xs font-semibold text-gray-700 disabled:opacity-40">Up</button>
+                    <button type="button" aria-label={`Move ${item.name} down`} title="Move down" disabled={index === colorOptions.length - 1} onClick={() => void handleMoveColorOption(item, 1)} className="min-h-9 rounded-lg border border-gray-300 bg-white px-2.5 text-xs font-semibold text-gray-700 disabled:opacity-40">Down</button>
+                    <button type="button" onClick={() => { setEditingColorId(item.id); setColorDraftName(item.name); setColorDraftHex(item.hex_color) }} className="min-h-9 rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-700">Edit</button>
+                    <button type="button" onClick={() => void handleToggleColorOption(item)} className={`min-h-9 min-w-12 rounded-lg px-3 text-xs font-bold ${item.is_active ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-gray-300 text-gray-700 hover:bg-gray-400'}`}>{item.is_active ? 'ON' : 'OFF'}</button>
+                  </div>
+                </div>
+              ))}
+              {!colorSettingsError && colorOptions.length === 0 && <p className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500">No color options yet. Add the first color above.</p>}
+            </div>
+          </section>
         </div>
 
       ) : tab === 'delivery' ? (
