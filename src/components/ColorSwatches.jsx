@@ -14,7 +14,7 @@ export default function ColorSwatches({ colors, value, onChange, disabled = fals
         <button
           key={color.name}
           type="button"
-          disabled={disabled}
+          disabled={disabled || color.disabled}
           onClick={() => onChange(color.name)}
           aria-label={t(`color.${color.name}`) === `color.${color.name}` ? color.name : t(`color.${color.name}`)}
           aria-pressed={value === color.name}

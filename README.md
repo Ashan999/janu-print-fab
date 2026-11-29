@@ -40,7 +40,7 @@ supabase/migrations/202611280005_delivery_charges_and_cod_orders.sql
 
 These additive migrations preserve existing order/catalog rows. They assume the listed core tables and current `place_order(...)` function exist. Confirm the production project's actual schema and policies before applying, since this repository has no live database schema export.
 
-After migration 006, apply `supabase/migrations/202611290001_product_color_options.sql` to enable admin-managed shirt colors (add/edit, availability, shade, and order).
+After migration 006, apply `supabase/migrations/202611290001_product_color_options.sql` to enable admin-managed shirt colours, then apply `supabase/migrations/202611290002_product_color_stock.sql`, `supabase/migrations/202611290003_product_variant_stock.sql`, `supabase/migrations/202611290004_product_category_choices.sql`, and `supabase/migrations/202611290005_garment_stock_variants.sql` in order. The final migration consolidates existing per-design inventory into shared stock by product category/style, GSM, size, and colour. New category/style choices added in the admin product form are shared with customer filters and stock management. Product design titles remain customer-facing labels and do not determine inventory.
 
 The migration creates or configures these buckets:
 
@@ -52,8 +52,9 @@ The admin dashboard and this migration both use the existing `is_admin()` RPC. K
 
 ## Features
 
-- Product gallery with audience, age, shirt style, search, size, color, extra image views, and favorites.
-- Admin product add/edit, stock sizes, active visibility, categories, detail images, and front/back print reference images.
+- Product gallery with audience, shirt style, search, size, colour, extra image views, and favorites. Product keywords support search and are hidden from shoppers.
+- Admin product add/edit, size-and-colour stock quantities with alerts, GSM and garment categories, active visibility, detail images, and front/back print reference images.
+- Printable 100 × 150 mm order labels with customer delivery details, company contact details, and order contents.
 - Customer-specific and shirt-type base prices, individual print-location/method/size prices, custom-design base prices, and exact-match print packages.
 - Custom artwork upload, saved private artwork, account profile and delivery addresses.
 - Authenticated checkout with bank transfer and Cash on Delivery, receipt/reference submission, and a configurable delivery fee.
@@ -70,6 +71,8 @@ Bank transfer is the implemented payment path. Do not advertise PayHere as enabl
 ## Authentication and domain
 
 The app uses the current site's origin as the sign-in return URL. In Supabase Authentication URL Configuration, set the production Site URL to `https://januprint.lk` and allow the production callback. If Google sign-in is enabled, enable its provider in Supabase and register the provider callback URI there with Google Cloud Console. For local sign-in, allow the Vite local origin too.
+
+Password accounts sign in immediately when Supabase returns an active session. To use password accounts without an email confirmation step, disable email confirmation in the Supabase project's Auth provider settings; the storefront cannot change that server-side project setting.
 
 The repository includes `public/CNAME` for `januprint.lk` and a Pages workflow. In GitHub repository settings, choose **GitHub Actions** as the Pages source, configure the custom domain, and point the domain's DNS records to GitHub Pages. The app uses Vite base `/`, which matches the custom domain.
 

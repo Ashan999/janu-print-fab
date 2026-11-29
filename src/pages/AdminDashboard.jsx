@@ -26,9 +26,12 @@ import {
   Settings,
   Eye,
   Truck,
+  Printer,
 } from 'lucide-react'
 
 const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
+const DEFAULT_SHIRT_TYPES = ['Crew neck', 'V-neck', 'Polo', 'Henley', 'Scoop neck', 'Boat neck', 'Off-shoulder']
+const GARMENT_CATEGORIES = ['T-shirt', ...DEFAULT_SHIRT_TYPES.filter((item) => item !== 'Polo'), 'Polo', 'Frock', "Girls' high neck top", 'Undergarment']
 
 // Stable product code generated from product UUID.
 const getProductCode = (productId) => {
@@ -255,15 +258,22 @@ export default function AdminDashboard({
   const [categories, setCategories] = useState([])
   const [colorOptions, setColorOptions] = useState([])
   const [colorSettingsError, setColorSettingsError] = useState('')
+  const [garmentStockVariants, setGarmentStockVariants] = useState([])
+  const [variantStockError, setVariantStockError] = useState('')
   const [colorDraftName, setColorDraftName] = useState('')
   const [colorDraftHex, setColorDraftHex] = useState('#111111')
   const [editingColorId, setEditingColorId] = useState(null)
   const [colorSaving, setColorSaving] = useState(false)
+  const [garmentCategoryDraft, setGarmentCategoryDraft] = useState('')
+  const [garmentCategorySaving, setGarmentCategorySaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [selectedOrderDetails, setSelectedOrderDetails] = useState(null)
+  const [printOrder, setPrintOrder] = useState(null)
   const [shopSettings, setShopSettings] = useState({
     contact_phone: SHOP.whatsapp,
     whatsapp_number: SHOP.whatsapp,
+    business_address: '',
+    contact_email: '',
     delivery_fee: '0',
   })
   const [settingsSaving, setSettingsSaving] = useState(false)
@@ -279,7 +289,6 @@ export default function AdminDashboard({
   const [audience, setAudience] = useState('Male')
   const [shirtType, setShirtType] =
     useState('Crew neck')
-  const [ageGroup, setAgeGroup] = useState('Adults (20+ yrs)')
   const [price, setPrice] = useState('')
   const [keywords, setKeywords] = useState([])
   const [isProductActive, setIsProductActive] = useState(true)
@@ -312,6 +321,34 @@ export default function AdminDashboard({
   const [productSearch, setProductSearch] =
     useState('')
   const [shipmentDrafts, setShipmentDrafts] = useState({})
+  const [stockCategory, setStockCategory] = useState('T-shirt')
+  const [stockGsm, setStockGsm] = useState('')
+  const [stockColorIds, setStockColorIds] = useState([])
+  const [stockDrafts, setStockDrafts] = useState({})
+  const [stockSaving, setStockSaving] = useState(false)
+
+  useEffect(() => {
+    if (!printOrder) return undefined
+    const timer = window.setTimeout(() => window.print(), 200)
+    const clearPrintOrder = () => setPrintOrder(null)
+    window.addEventListener('afterprint', clearPrintOrder)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('afterprint', clearPrintOrder)
+    }
+  }, [printOrder])
+
+  useEffect(() => {
+    const gsm = Number(stockGsm) || 0
+    const rows = garmentStockVariants.filter((item) => item.category === stockCategory && Number(item.gsm) === gsm)
+    const colorIds = [...new Set(rows.map((item) => String(item.color_option_id)))]
+    setStockColorIds(colorIds)
+    setStockDrafts(Object.fromEntries(colorIds.flatMap((colorId) => ALL_SIZES.map((size) => {
+      const row = rows.find((item) => String(item.color_option_id) === colorId && item.size === size)
+      const key = `${colorId}:${size}`
+      return [key, { quantity: row?.quantity ?? 0, low_stock_threshold: row?.low_stock_threshold ?? 5 }]
+    }))))
+  }, [stockCategory, stockGsm, garmentStockVariants])
 
   useEffect(() => {
     if (isAdmin) {
@@ -323,7 +360,7 @@ export default function AdminDashboard({
   const loadShopSettings = async () => {
     const { data, error } = await supabase
       .from('shop_settings')
-      .select('contact_phone, whatsapp_number, delivery_fee')
+      .select('contact_phone, whatsapp_number, business_address, contact_email, delivery_fee')
       .eq('id', 'default')
       .maybeSingle()
     if (error) {
@@ -333,6 +370,8 @@ export default function AdminDashboard({
     setShopSettings({
       contact_phone: data?.contact_phone || data?.whatsapp_number || SHOP.whatsapp,
       whatsapp_number: data?.whatsapp_number || SHOP.whatsapp,
+      business_address: data?.business_address || '',
+      contact_email: data?.contact_email || '',
       delivery_fee: String(data?.delivery_fee ?? 0),
     })
   }
@@ -341,6 +380,8 @@ export default function AdminDashboard({
     event.preventDefault()
     const contactPhone = String(shopSettings.contact_phone || '').trim()
     const whatsappNumber = String(shopSettings.whatsapp_number || '').trim()
+    const businessAddress = String(shopSettings.business_address || '').trim()
+    const contactEmail = String(shopSettings.contact_email || '').trim()
     if (!contactPhone || !/^[+\d][+\d\s()-]{6,19}$/.test(contactPhone)) {
       alert('Enter a valid customer contact phone number.')
       return
@@ -350,6 +391,8 @@ export default function AdminDashboard({
       id: 'default',
       contact_phone: contactPhone,
       whatsapp_number: whatsappNumber || contactPhone,
+      business_address: businessAddress,
+      contact_email: contactEmail,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'id' })
     setSettingsSaving(false)
@@ -357,7 +400,7 @@ export default function AdminDashboard({
       alert(`Could not save shop settings: ${error.message}`)
       return
     }
-    setShopSettings((current) => ({ ...current, contact_phone: contactPhone, whatsapp_number: whatsappNumber || contactPhone }))
+    setShopSettings((current) => ({ ...current, contact_phone: contactPhone, whatsapp_number: whatsappNumber || contactPhone, business_address: businessAddress, contact_email: contactEmail }))
     window.dispatchEvent(new Event('jpf-shop-settings-updated'))
     alert('Shop contact settings saved.')
   }
@@ -449,6 +492,18 @@ export default function AdminDashboard({
       setColorSettingsError('')
     }
 
+    const { data: garmentStockData, error: garmentStockError } = await supabase
+      .from('garment_stock_variants')
+      .select('category,gsm,size,color_option_id,quantity,low_stock_threshold,updated_at')
+    if (garmentStockError) {
+      console.error('Could not load category stock:', garmentStockError)
+      setGarmentStockVariants([])
+      setVariantStockError('Shared category stock is unavailable. Apply the garment stock migration to enable this screen.')
+    } else {
+      setGarmentStockVariants(garmentStockData || [])
+      setVariantStockError('')
+    }
+
     const { data: catData } =
       await supabase
         .from('category_settings')
@@ -486,6 +541,71 @@ export default function AdminDashboard({
         ? prev.filter((s) => s !== size)
         : [...prev, size]
     )
+  }
+
+  const toggleStockColor = (colorId) => {
+    const id = String(colorId)
+    if (stockColorIds.includes(id)) {
+      setStockColorIds((current) => current.filter((item) => item !== id))
+      return
+    }
+    setStockDrafts((drafts) => ({
+      ...drafts,
+      ...Object.fromEntries(ALL_SIZES.map((size) => [`${id}:${size}`, { quantity: 0, low_stock_threshold: 5 }])),
+    }))
+    setStockColorIds((current) => current.includes(id) ? current : [...current, id])
+  }
+
+  const updateStockDraft = (colorId, size, field, value) => {
+    const key = `${colorId}:${size}`
+    setStockDrafts((current) => ({
+      ...current,
+      [key]: { ...(current[key] || { quantity: 0, low_stock_threshold: 5 }), [field]: value },
+    }))
+  }
+
+  const saveStockInventory = async (event) => {
+    event.preventDefault()
+    if (!stockCategory.trim()) return alert('Choose a product category or style first.')
+    if (!stockColorIds.length) return alert('Choose at least one colour for this category.')
+    const gsm = stockGsm.trim() === '' ? 0 : Number(stockGsm)
+    if (!Number.isInteger(gsm) || gsm < 0 || gsm > 1000) return alert('Enter GSM as a whole number between 1 and 1000, or leave it blank.')
+
+    const rows = stockColorIds.flatMap((colorId) => ALL_SIZES.map((size) => {
+      const draft = stockDrafts[`${colorId}:${size}`] || { quantity: 0, low_stock_threshold: 5 }
+      return {
+        category: stockCategory.trim(),
+        gsm,
+        size,
+        color_option_id: colorId,
+        quantity: Number(draft.quantity),
+        low_stock_threshold: Number(draft.low_stock_threshold),
+        updated_at: new Date().toISOString(),
+      }
+    }))
+    if (rows.some((row) => !Number.isInteger(row.quantity) || row.quantity < 0 || !Number.isInteger(row.low_stock_threshold) || row.low_stock_threshold < 0)) {
+      return alert('Stock quantities and alert levels must be whole numbers of zero or more.')
+    }
+
+    setStockSaving(true)
+    try {
+      const { error: saveError } = await supabase.from('garment_stock_variants').upsert(rows, { onConflict: 'category,gsm,size,color_option_id' })
+      if (saveError) throw saveError
+
+      const oldRows = garmentStockVariants.filter((item) => item.category === stockCategory.trim() && Number(item.gsm) === gsm)
+      const removedColorIds = [...new Set(oldRows.filter((item) => !stockColorIds.includes(String(item.color_option_id))).map((item) => item.color_option_id))]
+      if (removedColorIds.length) {
+        const { error } = await supabase.from('garment_stock_variants').delete().eq('category', stockCategory.trim()).eq('gsm', gsm).in('color_option_id', removedColorIds)
+        if (error) throw error
+      }
+
+      await fetchAllData()
+      alert('Shared category stock saved. All designs in this category and GSM now use these quantities.')
+    } catch (error) {
+      alert(error.message || 'Stock could not be saved.')
+    } finally {
+      setStockSaving(false)
+    }
   }
 
   const handleToggleProductSize = async (
@@ -536,6 +656,10 @@ export default function AdminDashboard({
 
   const handleToggleCategorySetting =
     async (item) => {
+      if (item.group_type === 'shirt_type' && item.is_active && categories.filter((categoryItem) => categoryItem.group_type === 'shirt_type' && categoryItem.is_active).length <= 1) {
+        alert('Keep at least one product category available for customers.')
+        return
+      }
       const nextActive =
         !item.is_active
 
@@ -569,6 +693,38 @@ export default function AdminDashboard({
         fetchAllData()
       }
     }
+
+  const createProductCategoryOption = async (rawLabel) => {
+    const label = rawLabel.trim()
+    if (!label) return
+    const currentCategories = categories.filter((item) => item.group_type === 'shirt_type')
+    if ([...GARMENT_CATEGORIES, ...currentCategories.map((item) => item.label)].some((item) => item.toLocaleLowerCase() === label.toLocaleLowerCase())) {
+      alert('That product category already exists.')
+      return
+    }
+
+    setGarmentCategorySaving(true)
+    const sortOrder = currentCategories.length ? Math.max(...currentCategories.map((item) => Number(item.sort_order) || 0)) + 1 : 0
+    const { data, error } = await supabase
+      .from('category_settings')
+      .insert({ group_type: 'shirt_type', label, is_active: true, sort_order: sortOrder })
+      .select('*')
+      .single()
+    setGarmentCategorySaving(false)
+    if (error) {
+      alert(`Could not add product category: ${error.message}`)
+      return
+    }
+    setCategories((current) => [...current, data])
+    setShirtType(label)
+    setStockCategory(label)
+    setGarmentCategoryDraft('')
+  }
+
+  const handleAddProductCategory = async (event) => {
+    event.preventDefault()
+    await createProductCategoryOption(garmentCategoryDraft)
+  }
 
   const resetColorEditor = () => {
     setEditingColorId(null)
@@ -659,9 +815,9 @@ export default function AdminDashboard({
     setEditingProduct(null)
     setTitle('')
     setCategory('Graphic')
+    setShirtType(DEFAULT_SHIRT_TYPES[0])
     setAudience('Male')
     setShirtType('Crew neck')
-    setAgeGroup('Adults (20+ yrs)')
     setPrice('')
     setKeywords([])
     setIsProductActive(true)
@@ -684,8 +840,7 @@ export default function AdminDashboard({
     setTitle(product.title || '')
     setCategory(product.category || 'Graphic')
     setAudience(product.audience || 'Male')
-    setShirtType(product.shirt_type || 'Crew neck')
-    setAgeGroup(product.age_group || 'Adults (20+ yrs)')
+    setShirtType(product.shirt_type || product.garment_category || 'Crew neck')
     setPrice(product.price ?? '')
     setKeywords(Array.isArray(product.keywords) ? product.keywords : [])
     setIsProductActive(product.is_active !== false)
@@ -755,8 +910,9 @@ export default function AdminDashboard({
       const payload = {
         title: title.trim(),
         category,
+        garment_category: shirtType,
         audience,
-        age_group: ageGroup,
+        age_group: editingProduct?.age_group || 'Adults (20+ yrs)',
         shirt_type: shirtType,
         price: Number(price),
         image_url: mainImageUrl,
@@ -769,6 +925,7 @@ export default function AdminDashboard({
         : supabase.from('products').insert(payload).select('id').single()
       const { data: savedProduct, error: productError } = await productRequest
       if (productError) throw productError
+
 
       const uploadArtwork = async (file, existingUrl) => await uploadImage(file) || existingUrl || null
       const frontArtworkUrl = await uploadArtwork(frontArtworkFile, existingFrontArtworkUrl)
@@ -1014,7 +1171,11 @@ export default function AdminDashboard({
         'shirt_type'
     )
 
-  const ageGroupItems = categories.filter((categoryItem) => categoryItem.group_type === 'age_group')
+  const shirtTypeOptions = [...new Set([
+    ...(shirtTypeItems.length ? shirtTypeItems.map((item) => item.label) : GARMENT_CATEGORIES),
+    shirtType,
+    stockCategory,
+  ].filter(Boolean))]
 
   const analytics =
     getOrderAnalytics(
@@ -1071,8 +1232,30 @@ export default function AdminDashboard({
       }
     )
 
+  const stockAlerts = garmentStockVariants
+    .filter((item) => Number(item.quantity) <= Number(item.low_stock_threshold))
+    .map((item) => ({
+      ...item,
+      color: colorOptions.find((color) => String(color.id) === String(item.color_option_id)),
+    }))
+    .filter((item) => item.color)
+  const stockCategoryTotals = garmentStockVariants
+    .map((item) => ({
+      ...item,
+      gsmLabel: Number(item.gsm) > 0 ? `${item.gsm} GSM` : 'Not set',
+      color: colorOptions.find((color) => String(color.id) === String(item.color_option_id)),
+      designCount: products.filter((product) =>
+        (product.shirt_type || product.garment_category || 'Crew neck') === item.category &&
+        (Number(product.gsm) || 0) === Number(item.gsm)
+      ).length,
+    }))
+    .filter((item) => item.color)
+    .sort((a, b) => a.category.localeCompare(b.category) || Number(a.gsm) - Number(b.gsm) || a.size.localeCompare(b.size) || a.color.name.localeCompare(b.color.name))
+  const availableStockColors = colorOptions.filter((color) => color.is_active || stockColorIds.includes(String(color.id)))
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
+      <style>{`@media print{@page{size:100mm 150mm;margin:4mm}html,body,#root{width:100%;min-width:0;background:#fff!important}body *{visibility:hidden!important}.print-order-sheet,.print-order-sheet *{visibility:visible!important}.print-order-sheet{display:block!important;position:fixed;inset:0;width:100%;max-height:none;overflow:visible;background:#fff;color:#111;font-family:Arial,sans-serif;font-size:9pt;line-height:1.25}}`}</style>
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -1135,6 +1318,13 @@ export default function AdminDashboard({
           >
             <ImageIcon className="w-4 h-4" />
             Gallery Products ({products.length})
+            {stockAlerts.length > 0 && <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">{stockAlerts.length}</span>}
+          </button>
+
+          <button type="button" onClick={() => setTab('stock')} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium transition ${tab === 'stock' ? 'bg-white text-black shadow-sm' : 'text-gray-600 hover:text-black'}`}>
+            <Package className="h-4 w-4" />
+            Stock
+            {stockAlerts.length > 0 && <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">{stockAlerts.length}</span>}
           </button>
 
           {/* Pricing */}
@@ -1196,6 +1386,30 @@ export default function AdminDashboard({
           </button>
         </div>
       </div>
+
+      {stockAlerts.length > 0 && (
+        <section role="status" aria-label="Low stock alerts" className="mb-5 rounded-2xl border border-red-200 bg-red-50 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-700" />
+              <div>
+                <h2 className="text-sm font-bold text-red-900">{stockAlerts.length} colour stock alert{stockAlerts.length === 1 ? '' : 's'}</h2>
+                <p className="mt-0.5 text-xs text-red-800">Stock is at or below its alert level.</p>
+              </div>
+            </div>
+            <button type="button" onClick={() => setTab('stock')} className="min-h-9 rounded-lg border border-red-300 bg-white px-3 text-xs font-semibold text-red-800 hover:bg-red-100">Review stock</button>
+          </div>
+          <ul className="mt-3 grid gap-1.5 text-xs text-red-900 sm:grid-cols-2">
+            {stockAlerts.slice(0, 6).map((item) => (
+              <li key={`${item.product_id}-${item.color_option_id}-${item.size || 'all'}`} className="flex items-center justify-between gap-3 rounded-lg bg-white/70 px-3 py-2">
+                <span className="truncate">{item.category} · {Number(item.gsm) ? `${item.gsm} GSM · ` : ''}{item.color.name} · {item.size}</span>
+                <strong className="shrink-0">{Number(item.quantity) === 0 ? 'Out of stock' : `${item.quantity} left`}</strong>
+              </li>
+            ))}
+          </ul>
+          {stockAlerts.length > 6 && <p className="mt-2 text-[11px] text-red-800">And {stockAlerts.length - 6} more colour alerts.</p>}
+        </section>
+      )}
 
       {loading ? (
         <div className="text-center py-12 text-gray-500">
@@ -1439,6 +1653,10 @@ export default function AdminDashboard({
                       <button type="button" onClick={() => setSelectedOrderDetails(order)} className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
                         <Eye className="h-4 w-4" />
                         View order details
+                      </button>
+                      <button type="button" onClick={() => setPrintOrder(order)} className="ml-2 mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-800 hover:bg-gray-50">
+                        <Printer className="h-4 w-4" />
+                        Print order
                       </button>
                     </div>
 
@@ -1753,16 +1971,21 @@ export default function AdminDashboard({
             </div>
           </div>
 
-          {/* T-Shirt Types */}
+          {/* Product categories and styles */}
           <div className="bg-white rounded-2xl border border-gray-200 p-5">
 
             <h2 className="font-bold text-gray-900 mb-1">
-              T-Shirt Types Availability
+              Product Categories & Styles
             </h2>
 
             <p className="text-xs text-gray-500 mb-4">
-              Control which neckline/T-shirt styles customers can filter & order.
+              Add options such as T-shirt, Crew neck, Polo, Frock, or Girls' high neck top. They appear in product entry, stock management, and customer filters.
             </p>
+
+            <form onSubmit={handleAddProductCategory} className="mb-3 flex gap-2">
+              <input required maxLength={60} value={garmentCategoryDraft} onChange={(event) => setGarmentCategoryDraft(event.target.value)} placeholder="New product category or style" className="min-h-10 min-w-0 flex-1 rounded-lg border border-gray-300 px-3 text-sm" />
+              <button type="submit" disabled={garmentCategorySaving} className="min-h-10 rounded-lg bg-indigo-700 px-4 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50">{garmentCategorySaving ? 'Adding…' : 'Add option'}</button>
+            </form>
 
             <div className="space-y-2.5">
 
@@ -1879,11 +2102,115 @@ export default function AdminDashboard({
           <button type="submit" disabled={deliverySaving} className="mt-5 min-h-11 rounded-lg bg-violet-600 px-5 font-semibold text-white hover:bg-violet-700 disabled:opacity-50">{deliverySaving ? 'Saving…' : 'Save delivery charge'}</button>
         </form>
 
+      ) : tab === 'stock' ? (
+        <>
+        <form onSubmit={saveStockInventory} className="space-y-5">
+          <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">Stock management</h2>
+                <p className="mt-1 text-sm text-gray-600">Set shared stock by category/style, GSM, size, and colour. All gallery designs with the same category and GSM use these quantities.</p>
+              </div>
+              <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-700">{stockAlerts.length} low-stock alerts</span>
+            </div>
+            {variantStockError && <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{variantStockError}</p>}
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-semibold text-gray-700">Product category / style
+                  <select required value={stockCategory} onChange={(event) => setStockCategory(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 font-normal text-gray-900">
+                    {shirtTypeOptions.map((item) => <option key={item} value={item}>{item}</option>)}
+                  </select>
+                </label>
+                <label className="text-sm font-semibold text-gray-700">Fabric weight (GSM)
+                  <input type="number" min="1" max="1000" step="1" value={stockGsm} onChange={(event) => setStockGsm(event.target.value)} placeholder="e.g. 180" className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-300 px-3 font-normal text-gray-900" />
+                </label>
+            </div>
+              <fieldset className="mt-5">
+                <legend className="text-sm font-semibold text-gray-800">Colours stocked for this category and GSM</legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {availableStockColors.map((color) => <label key={color.id} className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm ${stockColorIds.includes(String(color.id)) ? 'border-indigo-400 bg-indigo-50 text-indigo-900' : 'border-gray-200 bg-white text-gray-700'}`}>
+                    <input type="checkbox" checked={stockColorIds.includes(String(color.id))} onChange={() => toggleStockColor(color.id)} />
+                    <span className="h-4 w-4 rounded-full border border-gray-300" style={{ backgroundColor: color.hex_color }} />
+                    {color.name}
+                  </label>)}
+                </div>
+                {availableStockColors.length === 0 && <p className="mt-2 text-sm text-gray-500">Add colour choices in product settings first.</p>}
+              </fieldset>
+          </section>
+
+          {stockColorIds.length > 0 && <section className="space-y-3">
+            {stockColorIds.map((colorId) => {
+              const color = colorOptions.find((item) => String(item.id) === String(colorId))
+              if (!color) return null
+              return <fieldset key={colorId} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                <legend className="px-2 text-sm font-bold text-gray-900">{color.name}</legend>
+                <div className="hidden grid-cols-[70px_1fr_1fr] gap-3 border-b pb-2 text-xs font-semibold text-gray-500 sm:grid"><span>Size</span><span>Quantity</span><span>Alert at or below</span></div>
+                <div className="mt-2 space-y-2">
+                  {ALL_SIZES.map((size) => {
+                    const key = `${colorId}:${size}`
+                    const draft = stockDrafts[key] || { quantity: 0, low_stock_threshold: 5 }
+                    const isAlert = Number(draft.quantity) <= Number(draft.low_stock_threshold)
+                    return <div key={size} className={`grid grid-cols-[55px_1fr_1fr] items-center gap-3 rounded-lg p-1.5 sm:grid-cols-[70px_1fr_1fr] ${isAlert ? 'bg-red-50' : ''}`}>
+                      <strong className="text-sm text-gray-800">{size}</strong>
+                      <label className="text-[10px] font-medium text-gray-500 sm:text-xs">Quantity
+                        <input type="number" min="0" step="1" value={draft.quantity} onChange={(event) => updateStockDraft(colorId, size, 'quantity', event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-900" />
+                      </label>
+                      <label className="text-[10px] font-medium text-gray-500 sm:text-xs">Alert level
+                        <input type="number" min="0" step="1" value={draft.low_stock_threshold} onChange={(event) => updateStockDraft(colorId, size, 'low_stock_threshold', event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-900" />
+                      </label>
+                    </div>
+                  })}
+                </div>
+              </fieldset>
+            })}
+          </section>}
+
+          {stockAlerts.length > 0 && <section className="rounded-2xl border border-red-200 bg-red-50 p-4">
+            <h3 className="font-bold text-red-900">Stock alerts</h3>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {stockAlerts.slice(0, 12).map((item, index) => <div key={`${item.category}-${item.gsm}-${item.color_option_id}-${item.size}-${index}`} className="flex justify-between gap-3 rounded-lg bg-white p-2.5 text-sm">
+                <span className="truncate">{item.category} · {Number(item.gsm) ? `${item.gsm} GSM · ` : ''}{item.color.name} · {item.size}</span>
+                <strong className="shrink-0 text-red-800">{Number(item.quantity) === 0 ? 'Out' : `${item.quantity} left`}</strong>
+              </div>)}
+            </div>
+            {stockAlerts.length > 12 && <p className="mt-2 text-xs text-red-800">And {stockAlerts.length - 12} more.</p>}
+          </section>}
+
+          <button type="submit" disabled={stockSaving || stockColorIds.length === 0 || Boolean(variantStockError)} className="min-h-11 rounded-xl bg-indigo-700 px-5 font-semibold text-white hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-50">{stockSaving ? 'Saving stock…' : 'Save shared category stock'}</button>
+        </form>
+        <section className="mt-5 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+          <div className="border-b border-gray-200 p-4 sm:p-5">
+            <h2 className="font-bold text-gray-900">Stock totals by category, GSM, size, and colour</h2>
+            <p className="mt-1 text-sm text-gray-600">These shared counts apply to every design with the same category/style and GSM.</p>
+          </div>
+          {stockCategoryTotals.length === 0 ? <p className="p-5 text-sm text-gray-500">Set stock for a product to see totals here.</p> : <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+                <tr><th className="px-4 py-3">Product category / style</th><th className="px-4 py-3">GSM</th><th className="px-4 py-3">Size</th><th className="px-4 py-3">Colour</th><th className="px-4 py-3">Designs using stock</th><th className="px-4 py-3">Units</th><th className="px-4 py-3">Alert level</th></tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {stockCategoryTotals.map((item) => {
+                  const isAlert = item.quantity <= item.low_stock_threshold
+                  return <tr key={`${item.category}-${item.gsm}-${item.size}-${item.color_option_id}`} className={isAlert ? 'bg-red-50' : ''}>
+                    <td className="px-4 py-3 font-semibold text-gray-900">{item.category}</td>
+                    <td className="px-4 py-3 text-gray-700">{item.gsmLabel}</td>
+                    <td className="px-4 py-3 text-gray-700">{item.size}</td>
+                    <td className="px-4 py-3 text-gray-700">{item.color}</td>
+                    <td className="px-4 py-3 text-gray-700">{item.designCount}</td>
+                    <td className={`px-4 py-3 font-bold ${isAlert ? 'text-red-800' : 'text-gray-900'}`}>{item.quantity}</td>
+                    <td className="px-4 py-3 text-gray-600">{item.low_stock_threshold}</td>
+                  </tr>
+                })}
+              </tbody>
+            </table>
+          </div>}
+        </section>
+        </>
+
       ) : tab === 'settings' ? (
 
         <form onSubmit={saveShopSettings} className="max-w-2xl rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
           <h2 className="text-lg font-bold text-gray-900">Shop contact settings</h2>
-          <p className="mt-1 text-sm text-gray-600">Customers will see this number when a gallery design needs a price quote. They can tap it to call.</p>
+          <p className="mt-1 text-sm text-gray-600">These details appear on order labels and customer contact screens.</p>
           <label className="mt-5 block text-sm font-semibold text-gray-700">
             Customer contact phone
             <input type="tel" required value={shopSettings.contact_phone} onChange={(event) => setShopSettings((current) => ({ ...current, contact_phone: event.target.value }))} placeholder="e.g. +94 71 234 5678" className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-300 px-3 font-normal text-gray-900" />
@@ -1892,6 +2219,12 @@ export default function AdminDashboard({
             WhatsApp number
             <input type="tel" value={shopSettings.whatsapp_number} onChange={(event) => setShopSettings((current) => ({ ...current, whatsapp_number: event.target.value }))} placeholder="e.g. 94712345678" className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-300 px-3 font-normal text-gray-900" />
             <span className="mt-1 block text-xs font-normal text-gray-500">Use country code for WhatsApp, without spaces. Leave blank to use the contact phone above.</span>
+          </label>
+          <label className="mt-4 block text-sm font-semibold text-gray-700">Janu Print Fab address
+            <textarea rows="3" value={shopSettings.business_address} onChange={(event) => setShopSettings((current) => ({ ...current, business_address: event.target.value }))} placeholder="Company address for printed order labels" className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal text-gray-900" />
+          </label>
+          <label className="mt-4 block text-sm font-semibold text-gray-700">Company email (optional)
+            <input type="email" value={shopSettings.contact_email} onChange={(event) => setShopSettings((current) => ({ ...current, contact_email: event.target.value }))} className="mt-1.5 min-h-11 w-full rounded-lg border border-gray-300 px-3 font-normal text-gray-900" />
           </label>
           <button type="submit" disabled={settingsSaving} className="mt-5 min-h-11 rounded-lg bg-violet-600 px-5 font-semibold text-white hover:bg-violet-700 disabled:opacity-50">{settingsSaving ? 'Saving…' : 'Save settings'}</button>
         </form>
@@ -1935,55 +2268,10 @@ export default function AdminDashboard({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-
+            <div>
               <div>
                 <label className="text-xs font-medium text-gray-700">
-                  Audience
-                </label>
-
-                <select
-                  value={audience}
-                  onChange={(e) =>
-                    setAudience(
-                      e.target.value
-                    )
-                  }
-                  className="w-full mt-1 border rounded-xl px-3 py-2 text-sm bg-white"
-                >
-                  {(audienceItems.length >
-                  0
-                    ? audienceItems
-                    : [
-                        {
-                          id: '1',
-                          label: 'Male',
-                        },
-                        {
-                          id: '2',
-                          label: 'Female',
-                        },
-                        {
-                          id: '3',
-                          label: 'Kids',
-                        },
-                      ]
-                  ).map(
-                    (a) => (
-                      <option
-                        key={a.id}
-                        value={a.label}
-                      >
-                        {a.label}
-                      </option>
-                    )
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-gray-700">
-                  T-Shirt Type
+                  Product category / style
                 </label>
 
                 <select
@@ -1995,63 +2283,28 @@ export default function AdminDashboard({
                   }
                   className="w-full mt-1 border rounded-xl px-3 py-2 text-sm bg-white"
                 >
-                  {(shirtTypeItems.length >
-                  0
-                    ? shirtTypeItems
-                    : [
-                        {
-                          id: '1',
-                          label: 'Crew neck',
-                        },
-                        {
-                          id: '2',
-                          label: 'V-neck',
-                        },
-                        {
-                          id: '3',
-                          label: 'Polo',
-                        },
-                        {
-                          id: '4',
-                          label: 'Henley',
-                        },
-                        {
-                          id: '5',
-                          label: 'Scoop neck',
-                        },
-                        {
-                          id: '6',
-                          label: 'Boat neck',
-                        },
-                        {
-                          id: '7',
-                          label: 'Off-shoulder',
-                        },
-                      ]
-                  ).map(
-                    (t) => (
-                      <option
-                        key={t.id}
-                        value={t.label}
-                      >
-                        {t.label}
-                      </option>
-                    )
-                  )}
+                  {shirtTypeOptions.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    maxLength={60}
+                    value={garmentCategoryDraft}
+                    onChange={(event) => setGarmentCategoryDraft(event.target.value)}
+                    placeholder="Add a new category/style"
+                    aria-label="New product category or style"
+                    className="min-h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={garmentCategorySaving || !garmentCategoryDraft.trim()}
+                    onClick={() => void createProductCategoryOption(garmentCategoryDraft)}
+                    className="min-h-10 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-800 disabled:opacity-50"
+                  >
+                    {garmentCategorySaving ? 'Adding…' : 'Add option'}
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-gray-500">New options also appear in customer filters and shared stock.</p>
               </div>
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-gray-700">Age group</label>
-              <select value={ageGroup} onChange={(event) => setAgeGroup(event.target.value)} className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm">
-                {(ageGroupItems.length ? ageGroupItems : [
-                  { id: 'age-toddlers', label: 'Toddlers (1-5 yrs)' },
-                  { id: 'age-kids', label: 'Kids (6-12 yrs)' },
-                  { id: 'age-teens', label: 'Teens (13-19 yrs)' },
-                  { id: 'age-adults', label: 'Adults (20+ yrs)' },
-                ]).map((item) => <option key={item.id} value={item.label}>{item.label}</option>)}
-              </select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -2150,6 +2403,10 @@ export default function AdminDashboard({
               </div>
             </div>
 
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900">
+              Manage product colours, size quantities, GSM, and stock alerts from the <button type="button" onClick={() => setTab('stock')} className="font-bold underline">Stock tab</button>.
+            </div>
+
             <fieldset className="space-y-3 rounded-xl border border-gray-200 p-3">
               <legend className="px-1 text-xs font-semibold text-gray-800">Print configuration</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -2238,7 +2495,7 @@ export default function AdminDashboard({
                     return true
                   }
 
-                  return `${p.title || ''} ${getProductCode(
+                  return `${p.title || ''} ${p.garment_category || ''} ${p.gsm || ''} ${getProductCode(
                     p.id
                   )} ${
                     p.audience || ''
@@ -2253,6 +2510,17 @@ export default function AdminDashboard({
                   const availSizes =
                     p.available_sizes ||
                     ALL_SIZES
+                  const productCategory = p.shirt_type || p.garment_category || 'Crew neck'
+                  const productGsm = Number(p.gsm) || 0
+                  const productStockRows = garmentStockVariants.filter((item) => item.category === productCategory && Number(item.gsm) === productGsm)
+                  const colorStock = [...new Set(productStockRows.map((item) => String(item.color_option_id)))].map((colorId) => {
+                    const colorRows = productStockRows.filter((item) => String(item.color_option_id) === colorId)
+                    return {
+                      color_option_id: colorId,
+                      quantity: colorRows.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
+                      low_stock_threshold: colorRows.reduce((sum, item) => sum + Number(item.low_stock_threshold || 0), 0),
+                    }
+                  })
 
                   return (
                     <div
@@ -2281,11 +2549,7 @@ export default function AdminDashboard({
                           </p>
 
                           <p className="text-[11px] text-gray-500">
-                            {p.audience ||
-                              'Male'}{' '}
-                            •{' '}
-                            {p.shirt_type ||
-                              'Crew neck'}
+                            {[p.garment_category || p.shirt_type || 'T-shirt', p.gsm ? `${p.gsm} GSM` : null, p.audience || 'Male', p.shirt_type && p.garment_category && p.shirt_type !== p.garment_category ? p.shirt_type : null].filter(Boolean).join(' · ')}
                           </p>
 
                           <p className="text-sm font-bold mt-0.5">
@@ -2366,6 +2630,25 @@ export default function AdminDashboard({
                           )}
                         </div>
                       </div>
+
+                      <div className="border-t pt-2.5">
+                        <span className="text-[11px] font-medium text-gray-500">Colour stock:</span>
+                        {colorStock.length === 0 ? (
+                          <p className="mt-1 text-[11px] text-gray-400">Not set</p>
+                        ) : (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {colorStock.map((item) => {
+                              const color = colorOptions.find((entry) => String(entry.id) === String(item.color_option_id))
+                              const isAlert = Number(item.quantity) <= Number(item.low_stock_threshold)
+                              return (
+                                <span key={item.color_option_id} className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold ${isAlert ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-700'}`}>
+                                  {color?.name || 'Colour'} · {item.quantity}{isAlert && <ShieldAlert className="h-3 w-3" />}
+                                </span>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )
                 })}
@@ -2373,6 +2656,48 @@ export default function AdminDashboard({
           </div>
         </div>
       )}
+
+      {printOrder && <section className="print-order-sheet hidden" aria-label="Order label print layout">
+        <header className="border-b-2 border-black pb-2 text-center">
+          <h1 className="text-xl font-black uppercase tracking-wide">Janu Print | Fab</h1>
+          <p className="mt-1 whitespace-pre-wrap">{shopSettings.business_address || 'Company address not set in Admin Settings'}</p>
+          <p>{shopSettings.contact_phone || shopSettings.whatsapp_number || 'Company phone not set'}</p>
+          {shopSettings.contact_email && <p>{shopSettings.contact_email}</p>}
+        </header>
+        <div className="border-b border-black py-2">
+          <p className="font-bold">ORDER #{String(printOrder.id).slice(0, 8).toUpperCase()}</p>
+          <p>{printOrder.created_at ? new Date(printOrder.created_at).toLocaleString() : ''}</p>
+        </div>
+        <section className="border-b border-black py-2">
+          <h2 className="font-bold uppercase">Deliver to</h2>
+          <p className="mt-1 font-semibold">{printOrder.customer_name || 'Customer'}</p>
+          <p>{printOrder.phone || printOrder.customer_phone || 'Phone not provided'}</p>
+          <p className="whitespace-pre-wrap">{printOrder.address || printOrder.shipping_address || 'Address not provided'}</p>
+        </section>
+        <section className="py-2">
+          <h2 className="border-b border-black pb-1 font-bold uppercase">Order contents</h2>
+          <div className="space-y-2 pt-2">
+            {(printOrder.order_items || []).map((item, index) => {
+              const product = products.find((entry) => String(entry.id) === String(item.product_id))
+              const title = getOrderItemDisplayTitle(item) || product?.title || 'Ordered item'
+              const quantity = Math.max(1, Number(item.quantity) || 1)
+              const unitPrice = Number(item.unit_price ?? item.price) || 0
+              return <article key={item.id || `${item.product_id}-${index}`} className="break-inside-avoid border-b border-dashed border-gray-500 pb-1.5">
+                <p className="font-bold">{quantity} × {title}</p>
+                {(item.size || item.color || product?.gsm || product?.garment_category) && <p>{[item.size && `Size ${item.size}`, item.color && `Colour ${item.color}`, product?.gsm && `${product.gsm} GSM`, product?.garment_category].filter(Boolean).join(' · ')}</p>}
+                {getOrderItemPrintRequirements(item) && <p>Print: {getOrderItemPrintRequirements(item)}</p>}
+                {(item.custom_notes || item.notes) && <p>Note: {item.custom_notes || item.notes}</p>}
+                <p className="text-right">LKR {(unitPrice * quantity).toLocaleString()}</p>
+              </article>
+            })}
+          </div>
+        </section>
+        {printOrder.notes && <section className="border-t border-black py-2"><strong>Order note:</strong> {printOrder.notes}</section>}
+        <footer className="mt-1 border-t-2 border-black pt-2 text-right">
+          <p className="text-xs">{String(printOrder.payment_status || 'pending').replaceAll('_', ' ')}</p>
+          <p className="text-lg font-black">TOTAL LKR {Number(printOrder.pricing_snapshot?.total_price ?? printOrder.total_amount ?? 0).toLocaleString()}</p>
+        </footer>
+      </section>}
     </div>
   )
 }

@@ -33,12 +33,16 @@ export default function AuthModal({ isOpen, onClose }) {
     setErrorMsg('')
     try {
       if (isSignUp) {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: { data: { full_name: fullName.trim() } },
         })
         if (error) throw error
+        if (data?.session) {
+          onClose()
+          return
+        }
         setConfirmationSent(true)
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -91,11 +95,11 @@ export default function AuthModal({ isOpen, onClose }) {
 
         <div className="m-auto w-full max-w-sm py-12 sm:py-4">
           <h2 id="auth-title" className="mb-1 pr-10 text-2xl font-bold text-gray-900">
-            {confirmationSent ? t('auth.checkEmailTitle') : isSignUp ? t('auth.signup') : t('auth.welcome')}
+            {confirmationSent ? t('auth.accountCreatedTitle') : isSignUp ? t('auth.signup') : t('auth.welcome')}
           </h2>
           <p className="mb-6 text-sm text-gray-700">
             {confirmationSent
-              ? t('auth.checkEmail')
+              ? t('auth.accountCreated')
               : isSignUp
                 ? t('auth.signupSubtitle')
                 : t('auth.loginSubtitle')}

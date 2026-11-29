@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useCart } from '../context/CartContext'
 import { useLang } from '../i18n/LanguageContext'
@@ -8,55 +8,37 @@ import ColorSwatches from '../components/ColorSwatches'
 import { DEFAULT_PRODUCT_COLORS } from '../lib/productColors'
 import { formatPrice } from '../config'
 import {
-  ShoppingBag, Sparkles, Check, Truck, BadgeCheck, MessageCircle, Landmark, Heart,
-  Search, SlidersHorizontal, ChevronDown, X, ChevronLeft, ChevronRight, Minus, Plus,
+  ShoppingCart, Sparkles, Truck, BadgeCheck, MessageCircle, Landmark, Heart,
+  Search, SlidersHorizontal, ChevronDown, X, ChevronLeft, ChevronRight, Minus, Plus, Phone,
 } from 'lucide-react'
 import { getPricingRules, calculateProductPrice } from '../lib/pricing'
 import { createPricingSnapshot } from '../lib/pricing'
 
 const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
 const PAGE_SIZE = 9
-const getProductAgeGroup = (product) =>
-  !product.age_group || product.age_group === 'Adults'
-    ? 'Adults (20+ yrs)'
-    : product.age_group
+const DEFAULT_GARMENT_CATEGORIES = ['T-shirt', 'Polo', 'Crew neck', 'V-neck', 'Henley', 'Scoop neck', 'Boat neck', 'Off-shoulder', 'Frock', "Girls' high neck top", 'Undergarment']
 
 export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin = false }) {
   const [products, setProducts] = useState([])
   const [pricingRules, setPricingRules] = useState([])
   const [colorOptions, setColorOptions] = useState(DEFAULT_PRODUCT_COLORS)
-
-  const [activeAudiences, setActiveAudiences] = useState(['Male', 'Female', 'Kids'])
-  const [activeAgeGroups, setActiveAgeGroups] = useState([
-    'Toddlers (1-5 yrs)',
-    'Kids (6-12 yrs)',
-    'Teens (13-19 yrs)',
-    'Adults (20+ yrs)',
-  ])
-
-  const [activeShirtTypes, setActiveShirtTypes] = useState([
-    'Crew neck',
-    'V-neck',
-    'Polo',
-    'Henley',
-    'Scoop neck',
-    'Boat neck',
-    'Off-shoulder',
-  ])
+  const [productColorStock, setProductColorStock] = useState([])
+  const [productStockVariants, setProductStockVariants] = useState([])
+  const [garmentStockVariants, setGarmentStockVariants] = useState([])
+  const [sharedStockReady, setSharedStockReady] = useState(false)
+  const [activeShirtTypes, setActiveShirtTypes] = useState(DEFAULT_GARMENT_CATEGORIES)
 
   const [loading, setLoading] = useState(true)
-  const [selectedAudience, setSelectedAudience] = useState('All')
-  const [selectedAgeGroup, setSelectedAgeGroup] = useState('All')
   const [selectedShirtType, setSelectedShirtType] = useState('All')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [selections, setSelections] = useState({})
-  const [addedId, setAddedId] = useState(null)
   const [priceInquiryProduct, setPriceInquiryProduct] = useState(null)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [productImageRows, setProductImageRows] = useState([])
   const [wishlistIds, setWishlistIds] = useState([])
   const [imageViewer, setImageViewer] = useState(null)
+  const loadMoreSentinel = useRef(null)
 
   const { addToCart, setIsCartOpen } = useCart()
   const { t, tl } = useLang()
@@ -72,6 +54,9 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       { data: pricingData, error: pricingErr },
       { data: imageData, error: imageErr },
       { data: colorData, error: colorError },
+      { data: stockData, error: stockError },
+      { data: variantStockData, error: variantStockError },
+      { data: garmentStockData, error: garmentStockError },
     ] = await Promise.all([
       supabase
         .from('products')
@@ -86,6 +71,9 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       getPricingRules(),
       supabase.from('product_images').select('product_id,image_url,role,sort_order').order('sort_order', { ascending: true }),
       supabase.from('product_color_options').select('id,name,hex_color,is_active,sort_order').eq('is_active', true).order('sort_order', { ascending: true }),
+      supabase.from('product_color_stock').select('product_id,color_option_id,quantity,low_stock_threshold'),
+      supabase.from('product_stock_variants').select('product_id,size,color_option_id,quantity,low_stock_threshold'),
+      supabase.from('garment_stock_variants').select('category,gsm,size,color_option_id,quantity,low_stock_threshold'),
     ])
 
     if (catErr) {
@@ -117,23 +105,35 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       setColorOptions(colorData || [])
     }
 
-    if (catData?.length) {
-      const auds = catData
-        .filter((c) => c.group_type === 'audience' && c.is_active)
-        .map((c) => c.label)
+    if (stockError) {
+      console.error('Could not load product color stock:', stockError)
+      setProductColorStock([])
+    } else {
+      setProductColorStock(stockData || [])
+    }
 
+    if (variantStockError) {
+      console.error('Could not load size and colour stock:', variantStockError)
+      setProductStockVariants([])
+    } else {
+      setProductStockVariants(variantStockData || [])
+    }
+
+    if (garmentStockError) {
+      console.warn('Shared garment stock is not available yet; using existing product stock:', garmentStockError)
+      setGarmentStockVariants([])
+      setSharedStockReady(false)
+    } else {
+      setGarmentStockVariants(garmentStockData || [])
+      setSharedStockReady(true)
+    }
+
+    if (catData?.length) {
       const types = catData
         .filter((c) => c.group_type === 'shirt_type' && c.is_active)
         .map((c) => c.label)
 
-      const ages = catData
-        .filter((c) => c.group_type === 'age_group' && c.is_active)
-        .map((c) => c.label)
-
-      setActiveAudiences(auds)
-      setActiveShirtTypes(types)
-      setActiveAgeGroups(ages)
-
+      setActiveShirtTypes(types.length ? types : DEFAULT_GARMENT_CATEGORIES)
     }
 
     if (!prodErr && prodData) {
@@ -145,10 +145,20 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         prodData.forEach((product) => {
           if (!next[product.id]) {
             const sizes = product.available_sizes || ALL_SIZES
+            const category = product.shirt_type || product.garment_category || 'Crew neck'
+            const gsm = Number(product.gsm) || 0
+            const productVariants = garmentStockError
+              ? (variantStockData || []).filter((row) => String(row.product_id) === String(product.id))
+              : (garmentStockData || []).filter((row) => row.category === category && Number(row.gsm) === gsm)
+            const firstInStockVariant = productVariants.find((row) => Number(row.quantity) > 0)
+            const productStock = garmentStockError ? (stockData || []).filter((row) => String(row.product_id) === String(product.id)) : []
+            const firstInStockColor = productStock.find((row) => Number(row.quantity) > 0)
+            const firstColorId = firstInStockVariant?.color_option_id || firstInStockColor?.color_option_id
+            const firstColor = colorData?.find((color) => String(color.id) === String(firstColorId))
 
             next[product.id] = {
-              color: colorData?.find((color) => color.is_active)?.name || 'Black',
-              size: sizes.includes('L') ? 'L' : sizes[0] || '',
+              color: firstColor?.name || colorData?.find((color) => color.is_active)?.name || 'Black',
+              size: firstInStockVariant?.size || (sizes.includes('L') ? 'L' : sizes[0] || ''),
               quantity: 1,
             }
           }
@@ -200,7 +210,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
    * T-shirt type, that rule becomes the displayed price.
    */
   const getProductCalculatedPrice = useCallback(
-    (product, selection = {}) => {
+    (product) => {
       const result = calculateProductPrice({
         productId: product.id,
         basePrice: product.price,
@@ -246,19 +256,49 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   }
 
   const handleAdd = (product) => {
-    const availableSizes = product.available_sizes || ALL_SIZES
-
-    if (!availableSizes.length) return
-
-    const selection = selections[product.id] || {
-      color: 'Black',
-      size: availableSizes[0],
-      quantity: 1,
+    const category = product.shirt_type || product.garment_category || 'Crew neck'
+    const gsm = Number(product.gsm) || 0
+    const variantRows = sharedStockReady
+      ? garmentStockVariants.filter((row) => row.category === category && Number(row.gsm) === gsm)
+      : productStockVariants.filter((row) => String(row.product_id) === String(product.id))
+    const stockRows = sharedStockReady ? [] : productColorStock.filter((row) => String(row.product_id) === String(product.id))
+    if (sharedStockReady && !variantRows.some((row) => Number(row.quantity) > 0)) return
+    const assignedRows = variantRows.length ? variantRows : stockRows
+    const assignedColors = assignedRows
+      .map((row) => colorOptions.find((color) => String(color.id) === String(row.color_option_id)))
+      .filter(Boolean)
+    const validColors = assignedRows.length ? assignedColors : colorOptions
+    const savedSelection = selections[product.id]
+    const fallbackColor = validColors.find((color) => {
+      const rows = (variantRows.length ? variantRows : stockRows).filter((item) => String(item.color_option_id) === String(color.id))
+      return !rows.length || rows.some((row) => Number(row.quantity) > 0)
+    })?.name || validColors[0]?.name || 'Black'
+    const savedColorHasStock = validColors.some((color) => {
+      if (color.name !== savedSelection?.color) return false
+      const rows = (variantRows.length ? variantRows : stockRows).filter((item) => String(item.color_option_id) === String(color.id))
+      return !rows.length || rows.some((row) => Number(row.quantity) > 0)
+    })
+    const color = validColors.find((item) => item.name === (savedColorHasStock ? savedSelection.color : fallbackColor))
+    const validSizeRows = variantRows.filter((row) => String(row.color_option_id) === String(color?.id) && Number(row.quantity) > 0)
+    const productSizes = product.available_sizes || ALL_SIZES
+    const availableSizes = variantRows.length || sharedStockReady
+      ? ALL_SIZES.filter((size) => productSizes.includes(size) && validSizeRows.some((row) => row.size === size))
+      : productSizes
+    const selection = {
+      ...(savedSelection || {}),
+      color: savedColorHasStock ? savedSelection.color : fallbackColor,
+      size: availableSizes.includes(savedSelection?.size) ? savedSelection.size : availableSizes[0],
+      quantity: savedSelection?.quantity || 1,
     }
 
-    if (!availableSizes.includes(selection.size)) return
+    if (!availableSizes.length || !availableSizes.includes(selection.size)) return
 
-    const calculatedPrice = getProductCalculatedPrice(product, selection)
+    const selectedColorOption = validColors.find((item) => item.name === selection.color)
+    const stockForVariant = variantRows.find((row) => String(row.color_option_id) === String(selectedColorOption?.id) && row.size === selection.size)
+    const stockForColor = stockRows.find((row) => String(row.color_option_id) === String(selectedColorOption?.id))
+    const stockLimit = variantRows.length || sharedStockReady ? Number(stockForVariant?.quantity) || 0 : stockRows.length ? Number(stockForColor?.quantity) || 0 : 99
+    if (stockLimit <= 0) return
+    const calculatedPrice = getProductCalculatedPrice(product)
     if (!(Number(calculatedPrice.price) > 0)) {
       setPriceInquiryProduct(product)
       return
@@ -273,7 +313,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       unit_price: finalPrice,
       color: selection.color,
       size: selection.size,
-      quantity: Math.max(1, Math.min(99, Number(selection.quantity) || 1)),
+      quantity: Math.max(1, Math.min(99, stockLimit, Number(selection.quantity) || 1)),
       image_url: product.image_url,
       price_snapshot: createPricingSnapshot(calculatedPrice),
 
@@ -283,13 +323,6 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       pricing_rule_name: calculatedPrice.rule?.name || null,
       t_shirt_type: product.shirt_type || 'Crew neck',
     })
-
-    setAddedId(product.id)
-
-    window.setTimeout(
-      () => setAddedId((current) => (current === product.id ? null : current)),
-      1200
-    )
 
     toast({
       message: t('toast.added'),
@@ -301,29 +334,24 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
   const visibleProducts = products.filter(
       (product) => product.is_active !== false &&
-      activeAudiences.includes(product.audience || 'Male') &&
-      activeShirtTypes.includes(product.shirt_type || 'Crew neck')
+      activeShirtTypes.includes(product.shirt_type || product.garment_category || 'Crew neck')
   )
 
   const searchQuery = searchTerm.trim().toLocaleLowerCase()
 
   const filtered = visibleProducts.filter((product) => {
     const matchesFilters =
-      (selectedAudience === 'All' ||
-        (product.audience || 'Male') === selectedAudience) &&
-      (selectedAgeGroup === 'All' ||
-        getProductAgeGroup(product) === selectedAgeGroup) &&
       (selectedShirtType === 'All' ||
-        (product.shirt_type || 'Crew neck') === selectedShirtType)
+        (product.shirt_type || product.garment_category || 'Crew neck') === selectedShirtType)
 
     if (!matchesFilters || !searchQuery) return matchesFilters
 
     const searchableText = [
       product.title,
       product.category,
-      product.audience,
-      getProductAgeGroup(product),
       product.shirt_type,
+      product.garment_category,
+      product.gsm,
       ...(Array.isArray(product.keywords) ? product.keywords : []),
     ]
       .join(' ')
@@ -334,8 +362,18 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
   const shownProducts = filtered.slice(0, visibleCount)
 
-  const audienceButtons = ['All', ...activeAudiences]
-  const ageGroupButtons = ['All', ...activeAgeGroups]
+  useEffect(() => {
+    if (loading || visibleCount >= filtered.length || !loadMoreSentinel.current) return undefined
+    if (typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setVisibleCount((count) => Math.min(count + PAGE_SIZE, filtered.length))
+      }
+    }, { rootMargin: '500px 0px' })
+    observer.observe(loadMoreSentinel.current)
+    return () => observer.disconnect()
+  }, [loading, visibleCount, filtered.length])
+
   const shirtTypeButtons = ['All', ...activeShirtTypes]
 
   const trustItems = [
@@ -472,61 +510,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
             </label>
 
             <div>
-              <p className="mb-2 text-xs font-semibold text-gray-700">
-                {t('filter.audience')}
-              </p>
-
-              <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-                {audienceButtons.map((aud) => (
-                  <button
-                    key={aud}
-                    type="button"
-                    onClick={() => {
-                      setSelectedAudience(aud)
-                      setVisibleCount(PAGE_SIZE)
-                    }}
-                    className={`min-h-10 px-4 rounded-full text-sm font-semibold whitespace-nowrap transition focus-visible:ring-2 ring-indigo-500 ${
-                      selectedAudience === aud
-                        ? 'bg-black text-white shadow-md animate-pill-active'
-                        : 'bg-white text-gray-700 border border-gray-200 hover:border-gray-400'
-                    }`}
-                  >
-                    {aud === 'All' ? t('filter.all') : tl('audience', aud)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-2 text-xs font-semibold text-gray-700">
-                {t('filter.ageGroup')}
-              </p>
-
-              <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-                {ageGroupButtons.map((age) => (
-                  <button
-                    key={age}
-                    type="button"
-                    onClick={() => {
-                      setSelectedAgeGroup(age)
-                      setVisibleCount(PAGE_SIZE)
-                    }}
-                    className={`min-h-10 rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition focus-visible:ring-2 ring-indigo-500 ${
-                      selectedAgeGroup === age
-                        ? 'bg-emerald-700 text-white shadow-md'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    {age === 'All' ? t('filter.all') : age}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-2 text-xs font-semibold text-gray-700">
-                {t('filter.style')}
-              </p>
+              <p className="mb-2 text-xs font-semibold text-gray-700">{t('filter.style')}</p>
 
               <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
                 {shirtTypeButtons.map((st) => (
@@ -553,8 +537,6 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedAudience('All')
-                  setSelectedAgeGroup('All')
                   setSelectedShirtType('All')
                   setSearchTerm('')
                   setVisibleCount(PAGE_SIZE)
@@ -601,8 +583,6 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
             <button
               type="button"
               onClick={() => {
-                setSelectedAudience('All')
-                setSelectedAgeGroup('All')
                 setSelectedShirtType('All')
                 setSearchTerm('')
                 setVisibleCount(PAGE_SIZE)
@@ -627,18 +607,65 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {shownProducts.map((product) => {
-              const availableSizes = product.available_sizes || ALL_SIZES
-              const soldOut = availableSizes.length === 0
-              const noAvailableColors = colorOptions.length === 0
+              const productCategory = product.shirt_type || product.garment_category || 'Crew neck'
+              const productGsm = Number(product.gsm) || 0
+              const variantRows = sharedStockReady
+                ? garmentStockVariants.filter((row) => row.category === productCategory && Number(row.gsm) === productGsm)
+                : productStockVariants.filter((row) => String(row.product_id) === String(product.id))
+              const colorStockRows = sharedStockReady ? [] : productColorStock.filter((row) => String(row.product_id) === String(product.id))
+              const sourceRows = variantRows.length ? variantRows : colorStockRows
+              const configuredColors = [...new Set(sourceRows.map((row) => String(row.color_option_id)))]
+                .map((colorId) => {
+                  const option = colorOptions.find((color) => String(color.id) === colorId)
+                  const rows = sourceRows.filter((row) => String(row.color_option_id) === colorId)
+                  const variantColorRows = variantRows.filter((row) => String(row.color_option_id) === colorId)
+                  return {
+                    ...option,
+                    quantity: variantRows.length
+                      ? variantColorRows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0)
+                      : Number(rows[0]?.quantity) || 0,
+                    low_stock_threshold: variantRows.length
+                      ? Math.min(...variantColorRows.map((row) => Number(row.low_stock_threshold) || 0))
+                      : Number(rows[0]?.low_stock_threshold) || 0,
+                  }
+                })
+                .filter((color) => color.id)
+              const hasConfiguredStock = sharedStockReady || variantRows.length > 0 || colorStockRows.length > 0
+              const productColors = hasConfiguredStock ? configuredColors : colorOptions
+              const productSizes = product.available_sizes || ALL_SIZES
+              const soldOut = sharedStockReady
+                ? !variantRows.some((row) => Number(row.quantity) > 0 && productSizes.includes(row.size))
+                : variantRows.length
+                ? variantRows.every((row) => Number(row.quantity) <= 0) || !variantRows.some((row) => Number(row.quantity) > 0 && productSizes.includes(row.size))
+                : productSizes.length === 0 || (colorStockRows.length > 0 && configuredColors.every((color) => color.quantity <= 0))
+              const noAvailableColors = productColors.length === 0
 
-              const selection = selections[product.id] || {
-                color: 'Black',
-                size: availableSizes[0] || '',
-                quantity: 1,
+              const savedSelection = selections[product.id]
+              const fallbackColor = productColors.find((color) => !('quantity' in color) || color.quantity > 0)?.name || productColors[0]?.name || 'Black'
+              const savedColorHasStock = productColors.some((color) =>
+                color.name === savedSelection?.color && (!('quantity' in color) || color.quantity > 0)
+              )
+              const selectedColorName = savedColorHasStock ? savedSelection.color : fallbackColor
+              const selectedColor = productColors.find((color) => color.name === selectedColorName)
+              const selectedColorId = selectedColor?.id
+              const availableSizes = variantRows.length || sharedStockReady
+                ? ALL_SIZES.filter((size) => productSizes.includes(size) && variantRows.some((row) => String(row.color_option_id) === String(selectedColorId) && row.size === size && Number(row.quantity) > 0))
+                : productSizes
+              const selection = {
+                ...(savedSelection || {}),
+                color: selectedColorName,
+                size: availableSizes.includes(savedSelection?.size) ? savedSelection.size : availableSizes[0] || '',
+                quantity: savedSelection?.quantity || 1,
               }
-              const selectedQuantity = Math.max(1, Math.min(99, Number(selection.quantity) || 1))
+              const selectedVariantStock = variantRows.find((row) => String(row.color_option_id) === String(selectedColorId) && row.size === selection.size)
+              const legacyColorStock = colorStockRows.find((row) => String(row.color_option_id) === String(selectedColorId))
+              const selectedColorStock = variantRows.length || sharedStockReady
+                ? Number(selectedVariantStock?.quantity) || 0
+                : colorStockRows.length ? Number(legacyColorStock?.quantity) || 0 : 99
+              const maxQuantity = Math.min(99, selectedColorStock)
+              const selectedQuantity = Math.max(1, Math.min(maxQuantity || 1, Number(selection.quantity) || 1))
 
-              const calculatedPrice = getProductCalculatedPrice(product, selection)
+              const calculatedPrice = getProductCalculatedPrice(product)
               const displayPrice = calculatedPrice.price
       const priceAvailable = Number(displayPrice) > 0
               const productImages = [
@@ -663,17 +690,11 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                     </button>}
 
                     <div className="absolute left-2 right-12 top-2 flex flex-wrap gap-1 sm:left-3 sm:right-auto sm:top-3 sm:gap-1.5">
-                      <span className="rounded-full bg-white/95 px-1.5 py-0.5 text-[9px] font-semibold text-gray-900 shadow-sm backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">
-                        {tl('audience', product.audience || 'Male')}
-                      </span>
-
                       <span className="rounded-full bg-black/80 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">
-                        {tl('shirt', product.shirt_type || 'Crew neck')}
+                        {tl('shirt', product.shirt_type || product.garment_category || 'Crew neck')}
                       </span>
+                      {product.garment_category && product.garment_category !== (product.shirt_type || '') && <span className="rounded-full bg-indigo-700/90 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">{product.garment_category}</span>}
 
-                      <span className="hidden rounded-full bg-indigo-700/90 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:inline-flex sm:px-2.5 sm:py-1 sm:text-xs">
-                        {getProductAgeGroup(product)}
-                      </span>
                     </div>
 
                     {soldOut && (
@@ -695,29 +716,13 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </span>
                       </div>
 
+                      {product.gsm && <p className="mt-1 text-[11px] font-medium text-gray-500">Fabric weight: {product.gsm} GSM</p>}
+
                       {calculatedPrice.source === 'pricing_rule' && (
                         <p className="mt-1 text-[11px] text-emerald-600 font-medium">
                           Central pricing
                         </p>
                       )}
-
-                      {isAdmin &&
-                        Array.isArray(product.keywords) &&
-                        product.keywords.length > 0 && (
-                          <div
-                            className="mt-2 flex flex-wrap gap-1.5"
-                            aria-label={t('filter.keywords')}
-                          >
-                            {product.keywords.map((keyword) => (
-                              <span
-                                key={keyword}
-                                className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600"
-                              >
-                                {keyword}
-                              </span>
-                            ))}
-                          </div>
-                        )}
 
                       <div className="mt-3 sm:mt-4">
                         <div className="mb-2 flex items-center gap-2 text-xs text-gray-700 sm:text-sm">
@@ -729,13 +734,19 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </div>
 
                         <ColorSwatches
-                          colors={colorOptions}
+                          colors={productColors.map((color) => ({
+                            ...color,
+                            disabled: 'quantity' in color && color.quantity <= 0,
+                          }))}
                           value={selection.color}
                           onChange={(color) =>
                             handleSelect(product.id, 'color', color)
                           }
                           disabled={soldOut || noAvailableColors}
                         />
+                        {hasConfiguredStock && selectedColor && selectedColor.quantity <= selectedColor.low_stock_threshold && selectedColor.quantity > 0 && (
+                          <p className="mt-1 text-[11px] font-medium text-amber-700">Low stock: {selectedColor.quantity} available in this colour</p>
+                        )}
                       </div>
 
                       <div className="mt-3 sm:mt-4">
@@ -777,15 +788,14 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </div>
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between gap-1 sm:mt-4 sm:gap-3">
-                        <span className="text-xs text-gray-700 sm:text-sm">Quantity</span>
-                        <div className="inline-flex h-8 items-center rounded-lg border border-gray-300 bg-white sm:h-10">
+                      <div className="mt-4 flex items-center justify-end gap-2 sm:mt-5">
+                        <div className="inline-flex h-9 items-center rounded-full border border-gray-300 bg-white sm:h-10">
                           <button
                             type="button"
                             aria-label={`Decrease ${product.title} quantity`}
                             disabled={selectedQuantity <= 1}
                             onClick={() => handleSelect(product.id, 'quantity', selectedQuantity - 1)}
-                            className="flex h-8 w-8 items-center justify-center rounded-l-lg text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
+                            className="flex h-9 w-9 items-center justify-center rounded-l-full text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
                           >
                             <Minus className="h-4 w-4" />
                           </button>
@@ -793,42 +803,25 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                           <button
                             type="button"
                             aria-label={`Increase ${product.title} quantity`}
-                            disabled={selectedQuantity >= 99}
+                            disabled={selectedQuantity >= maxQuantity}
                             onClick={() => handleSelect(product.id, 'quantity', selectedQuantity + 1)}
-                            className="flex h-8 w-8 items-center justify-center rounded-r-lg text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
+                            className="flex h-9 w-9 items-center justify-center rounded-r-full text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => handleAdd(product)}
+                          disabled={soldOut || noAvailableColors || selectedColorStock <= 0 || !selection.size}
+                          aria-label={priceAvailable ? `Add ${product.title} to cart` : `Ask about the price of ${product.title}`}
+                          title={priceAvailable ? t('product.add') : t('product.askForPrice')}
+                          className="flex h-9 w-9 items-center justify-center rounded-full bg-red-600 text-white shadow-sm transition hover:bg-red-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:bg-gray-300 sm:h-10 sm:w-10"
+                        >
+                          <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5" />
+                        </button>
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleAdd(product)}
-                      disabled={soldOut || noAvailableColors}
-                      className={`flex min-h-9 w-full items-center justify-center gap-1 rounded-md text-[11px] font-semibold transition active:scale-[0.98] focus-visible:ring-2 ring-indigo-500 sm:min-h-11 sm:gap-2 sm:rounded-xl sm:text-sm ${
-                        soldOut || noAvailableColors
-                          ? 'bg-gray-200 text-gray-600 cursor-not-allowed'
-                          : !priceAvailable
-                            ? 'bg-indigo-700 text-white hover:bg-indigo-800'
-                          : 'bg-black text-white hover:bg-gray-800'
-                      }`}
-                    >
-                      {soldOut ? (
-                        t('product.soldOut')
-                      ) : addedId === product.id ? (
-                        <>
-                          <Check className="w-5 h-5" />
-                          {t('product.added')}
-                        </>
-                      ) : (
-                        priceAvailable ? <>
-                          <ShoppingBag className="h-4 w-4 sm:h-5 sm:w-5" />
-                          {t('product.add')}
-                        </> : <>{t('product.askForPrice')}</>
-                      )}
-                    </button>
                   </div>
                 </article>
               )
@@ -836,17 +829,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
           </div>
 
           {shownProducts.length < filtered.length && (
-            <div className="mt-6 text-center">
-              <button
-                type="button"
-                onClick={() =>
-                  setVisibleCount((count) => count + PAGE_SIZE)
-                }
-                className="min-h-12 rounded-xl border border-gray-300 bg-white px-6 py-3 text-sm font-semibold text-gray-900 hover:bg-gray-50 focus-visible:ring-2 ring-indigo-500"
-              >
-                {t('filter.loadMore')}
-              </button>
-            </div>
+            <div ref={loadMoreSentinel} className="mt-6 h-10" aria-hidden="true" />
           )}
         </>
       )}
