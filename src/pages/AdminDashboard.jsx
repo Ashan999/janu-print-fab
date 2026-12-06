@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react'
-import { openPrivateFile, safeFileName, supabase, validateUpload } from '../lib/supabase'
+import { useEffect, useRef, useState } from 'react'
+import { openPrivateFile, supabase } from '../lib/supabase'
+import { uploadCatalogImage, saveImageAssetRecord } from '../lib/imageAssetStorage'
+import { validateCatalogImage } from '../lib/imageProcessing'
+import ProductOriginalBackups from '../components/admin/ProductOriginalBackups'
+import BulkProductUploader from '../components/admin/BulkProductUploader'
 import PricingManager from './PricingManager'
 import KeywordEditor from '../components/KeywordEditor'
 import { normalizeKeywords } from '../lib/productKeywords'
@@ -27,6 +31,8 @@ import {
   Eye,
   Truck,
   Printer,
+  UploadCloud,
+  ImagePlus,
 } from 'lucide-react'
 
 const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
@@ -51,6 +57,38 @@ const ORDER_STATUSES = [
   'Shipped',
   'Completed',
 ]
+
+function getImageFileKey(file) {
+  return `${file.name}:${file.size}:${file.lastModified}:${file.type}`
+}
+
+function SelectedImagePreview({ file, status, onRemove, onMakeMain, isMain, label, disabled }) {
+  const [previewUrl, setPreviewUrl] = useState('')
+
+  useEffect(() => {
+    const url = URL.createObjectURL(file)
+    const timer = window.setTimeout(() => setPreviewUrl(url), 0)
+    return () => {
+      window.clearTimeout(timer)
+      URL.revokeObjectURL(url)
+    }
+  }, [file])
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      {previewUrl && <img src={previewUrl} alt={`Preview of ${file.name}`} className="aspect-square w-full bg-gray-100 object-cover" />}
+      <div className="space-y-2 p-2.5">
+        <p className="truncate text-xs font-semibold text-gray-800" title={file.name}>{file.name}</p>
+        <p className="text-[11px] text-gray-500">{(file.size / (1024 * 1024)).toFixed(2)} MB · {label || (isMain ? 'Main image' : 'Additional image')}</p>
+        {status && <p role={status.startsWith('Error:') ? 'alert' : 'status'} className={`text-[11px] ${status.startsWith('Error:') ? 'text-red-700' : 'text-indigo-700'}`}>{status}</p>}
+        <div className="flex flex-wrap gap-2">
+          {!isMain && onMakeMain && <button type="button" onClick={onMakeMain} disabled={disabled} className="min-h-8 rounded-lg border border-gray-300 px-2 text-[11px] font-semibold text-gray-700 disabled:opacity-50">Set as main</button>}
+          <button type="button" onClick={onRemove} disabled={disabled} className="min-h-8 rounded-lg border border-red-200 px-2 text-[11px] font-semibold text-red-700 disabled:opacity-50">Remove</button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function getOrderAnalytics(orders) {
   const validOrders = orders.filter(
@@ -317,6 +355,15 @@ export default function AdminDashboard({
 
   const [uploading, setUploading] =
     useState(false)
+  const [uploadedAssetsByFile, setUploadedAssetsByFile] = useState({})
+  const [pendingProductId, setPendingProductId] = useState(null)
+  const [productUploadMode, setProductUploadMode] = useState('single')
+  const [bulkUploadRunning, setBulkUploadRunning] = useState(false)
+  const [advancedProductSettingsOpen, setAdvancedProductSettingsOpen] = useState(false)
+  const [isImageDropActive, setIsImageDropActive] = useState(false)
+  const [imageSelectionErrors, setImageSelectionErrors] = useState([])
+  const [imageUploadProgress, setImageUploadProgress] = useState({})
+  const catalogImageInputRef = useRef(null)
 
   const [productSearch, setProductSearch] =
     useState('')
@@ -811,7 +858,112 @@ export default function AdminDashboard({
     })
   }
 
+  const getSelectedImageFiles = () => [
+    imageFile,
+    ...additionalImageFiles,
+    frontArtworkFile,
+    backArtworkFile,
+  ].filter(Boolean)
+
+  const selectCatalogImages = (fileList) => {
+    if (uploading) return
+    const accepted = []
+    const errors = []
+    const selectedKeys = new Set(getSelectedImageFiles().map(getImageFileKey))
+
+    for (const file of Array.from(fileList || [])) {
+      const validationError = validateCatalogImage(file)
+      if (validationError) {
+        errors.push(`${file.name}: ${validationError}`)
+      } else if (selectedKeys.has(getImageFileKey(file))) {
+        errors.push(`${file.name}: This image is already selected.`)
+      } else {
+        selectedKeys.add(getImageFileKey(file))
+        accepted.push(file)
+      }
+    }
+
+    setImageSelectionErrors(errors)
+    if (!accepted.length) return
+
+    const [mainCandidate, ...additionalCandidates] = accepted
+    const useMainCandidate = !imageFile && !existingImageUrl
+    if (useMainCandidate) setImageFile(mainCandidate)
+    setAdditionalImageFiles((current) => [
+      ...current,
+      ...(useMainCandidate ? additionalCandidates : accepted),
+    ])
+    setImageUploadProgress((current) => {
+      const next = { ...current }
+      for (const file of accepted) delete next[getImageFileKey(file)]
+      return next
+    })
+  }
+
+  const selectArtworkFile = (file, side) => {
+    if (!file || uploading) return
+    const validationError = validateCatalogImage(file)
+    if (validationError) {
+      setImageSelectionErrors([`${file.name}: ${validationError}`])
+      return
+    }
+
+    const currentSideFile = side === 'front' ? frontArtworkFile : backArtworkFile
+    const otherSideFile = side === 'front' ? backArtworkFile : frontArtworkFile
+    const duplicate = getSelectedImageFiles().some((selectedFile) => (
+      selectedFile !== currentSideFile && getImageFileKey(selectedFile) === getImageFileKey(file)
+    ))
+    if (duplicate || (otherSideFile && getImageFileKey(otherSideFile) === getImageFileKey(file))) {
+      setImageSelectionErrors([`${file.name}: This image is already selected for another product image.`])
+      return
+    }
+
+    setImageSelectionErrors([])
+    if (side === 'front') setFrontArtworkFile(file)
+    else setBackArtworkFile(file)
+    setImageUploadProgress((current) => {
+      const next = { ...current }
+      if (currentSideFile) delete next[getImageFileKey(currentSideFile)]
+      delete next[getImageFileKey(file)]
+      return next
+    })
+  }
+
+  const removeSelectedImage = (file) => {
+    const fileKey = getImageFileKey(file)
+    if (imageFile && getImageFileKey(imageFile) === fileKey) setImageFile(null)
+    setAdditionalImageFiles((current) => current.filter((item) => getImageFileKey(item) !== fileKey))
+    if (frontArtworkFile && getImageFileKey(frontArtworkFile) === fileKey) setFrontArtworkFile(null)
+    if (backArtworkFile && getImageFileKey(backArtworkFile) === fileKey) setBackArtworkFile(null)
+    setImageUploadProgress((current) => {
+      const next = { ...current }
+      delete next[fileKey]
+      return next
+    })
+    setImageSelectionErrors([])
+  }
+
+  const makeSelectedImageMain = (file) => {
+    setAdditionalImageFiles((current) => current.filter((item) => getImageFileKey(item) !== getImageFileKey(file)))
+    setImageFile(file)
+    setImageUploadProgress((current) => {
+      const next = { ...current }
+      delete next[getImageFileKey(file)]
+      return next
+    })
+  }
+
+  const resetImageSelection = () => {
+    setImageFile(null)
+    setAdditionalImageFiles([])
+    setFrontArtworkFile(null)
+    setBackArtworkFile(null)
+    setImageSelectionErrors([])
+    setImageUploadProgress({})
+  }
+
   const resetProductForm = () => {
+    setPendingProductId(null)
     setEditingProduct(null)
     setTitle('')
     setCategory('Graphic')
@@ -822,8 +974,8 @@ export default function AdminDashboard({
     setKeywords([])
     setIsProductActive(true)
     setSelectedSizes(['S', 'M', 'L', 'XL', 'XXL'])
-    setImageFile(null)
-    setAdditionalImageFiles([])
+    resetImageSelection()
+    setUploadedAssetsByFile({})
     setExistingProductImages([])
     setExistingImageUrl('')
     setExistingFrontArtworkUrl(null)
@@ -831,11 +983,12 @@ export default function AdminDashboard({
     setPrintType('single_side')
     setFrontPrintSize('A4')
     setBackPrintSize('A4')
-    setFrontArtworkFile(null)
-    setBackArtworkFile(null)
   }
 
   const handleEditProduct = async (product) => {
+    setUploadedAssetsByFile({})
+    setPendingProductId(null)
+    setProductUploadMode('single')
     setEditingProduct(product)
     setTitle(product.title || '')
     setCategory(product.category || 'Graphic')
@@ -845,11 +998,8 @@ export default function AdminDashboard({
     setKeywords(Array.isArray(product.keywords) ? product.keywords : [])
     setIsProductActive(product.is_active !== false)
     setSelectedSizes(product.available_sizes || ALL_SIZES)
-    setImageFile(null)
-    setAdditionalImageFiles([])
+    resetImageSelection()
     setExistingImageUrl(product.image_url || '')
-    setFrontArtworkFile(null)
-    setBackArtworkFile(null)
     const [configResult, imageResult] = await Promise.all([
       supabase.from('product_print_configs').select('*').eq('product_id', product.id).maybeSingle(),
       supabase.from('product_images').select('id,image_url,role,sort_order').eq('product_id', product.id).order('sort_order', { ascending: true }).order('created_at', { ascending: true }),
@@ -888,29 +1038,47 @@ export default function AdminDashboard({
 
   const handleAddProduct = async (event) => {
     event.preventDefault()
+    if (productUploadMode === 'bulk') return
     if (!title.trim() || price === '' || Number(price) < 0 || (!editingProduct && !imageFile)) {
       return alert('Enter a title, a valid non-negative price, and a main product photo.')
     }
     if (!selectedSizes.length) return alert('Select at least one available size.')
     for (const file of [imageFile, ...additionalImageFiles, frontArtworkFile, backArtworkFile].filter(Boolean)) {
-      const uploadError = validateUpload(file, { allowPdf: false, maxBytes: 5 * 1024 * 1024 })
-      if (uploadError) return alert(uploadError === 'err.fileTooLarge' ? 'Product images must be 5 MB or smaller.' : 'Use a PNG, JPG, or WEBP image.')
+      const validationError = validateCatalogImage(file)
+      if (validationError) return alert(validationError)
     }
 
     setUploading(true)
+    const uploadedAssets = []
     try {
-      const uploadImage = async (file) => {
+      const uploadImage = async (file, role = 'detail', sortOrder = 0) => {
         if (!file) return null
-        const path = safeFileName(file)
-        const { error } = await supabase.storage.from('gallery-images').upload(path, file, { upsert: false })
-        if (error) throw error
-        return supabase.storage.from('gallery-images').getPublicUrl(path).data.publicUrl
+        const fileKey = getImageFileKey(file)
+        const cachedAsset = uploadedAssetsByFile[fileKey]
+        if (cachedAsset) {
+          const reusableAsset = { ...cachedAsset, role, sortOrder }
+          uploadedAssets.push(reusableAsset)
+          setImageUploadProgress((current) => ({ ...current, [fileKey]: 'Reusing uploaded image; saving product…' }))
+          return reusableAsset.publicUrl
+        }
+
+        setImageUploadProgress((current) => ({ ...current, [fileKey]: 'Converting and uploading…' }))
+        try {
+          const asset = await uploadCatalogImage(supabase, file, { folder: 'products' })
+          const reusableAsset = { ...asset, role, sortOrder, fileKey, backupRecordSaved: false }
+          uploadedAssets.push(reusableAsset)
+          setUploadedAssetsByFile((current) => ({ ...current, [fileKey]: reusableAsset }))
+          setImageUploadProgress((current) => ({ ...current, [fileKey]: 'Uploaded; saving product…' }))
+          return asset.publicUrl
+        } catch (error) {
+          setImageUploadProgress((current) => ({ ...current, [fileKey]: `Error: ${error.message || 'Image upload failed.'}` }))
+          throw error
+        }
       }
-      const mainImageUrl = await uploadImage(imageFile) || existingImageUrl
+      const mainImageUrl = await uploadImage(imageFile, 'main') || existingImageUrl
       const payload = {
         title: title.trim(),
         category,
-        garment_category: shirtType,
         audience,
         age_group: editingProduct?.age_group || 'Adults (20+ yrs)',
         shirt_type: shirtType,
@@ -922,14 +1090,17 @@ export default function AdminDashboard({
       }
       const productRequest = editingProduct
         ? supabase.from('products').update(payload).eq('id', editingProduct.id).select('id').single()
-        : supabase.from('products').insert(payload).select('id').single()
+        : pendingProductId
+          ? supabase.from('products').update(payload).eq('id', pendingProductId).select('id').single()
+          : supabase.from('products').insert(payload).select('id').single()
       const { data: savedProduct, error: productError } = await productRequest
       if (productError) throw productError
+      if (!editingProduct) setPendingProductId(savedProduct.id)
 
 
-      const uploadArtwork = async (file, existingUrl) => await uploadImage(file) || existingUrl || null
-      const frontArtworkUrl = await uploadArtwork(frontArtworkFile, existingFrontArtworkUrl)
-      const backArtworkUrl = printType === 'double_side' ? await uploadArtwork(backArtworkFile, existingBackArtworkUrl) : null
+      const uploadArtwork = async (file, existingUrl, role) => await uploadImage(file, role) || existingUrl || null
+      const frontArtworkUrl = await uploadArtwork(frontArtworkFile, existingFrontArtworkUrl, 'front')
+      const backArtworkUrl = printType === 'double_side' ? await uploadArtwork(backArtworkFile, existingBackArtworkUrl, 'back') : null
       const configPayload = {
         product_id: savedProduct.id,
         print_type: printType,
@@ -950,7 +1121,7 @@ export default function AdminDashboard({
       if (configError) throw configError
 
       for (const [index, file] of additionalImageFiles.entries()) {
-        const imageUrl = await uploadImage(file)
+        const imageUrl = await uploadImage(file, 'detail', existingProductImages.length + index)
         const { error } = await supabase.from('product_images').insert({
           product_id: savedProduct.id,
           image_url: imageUrl,
@@ -960,11 +1131,62 @@ export default function AdminDashboard({
         if (error) throw error
       }
 
+      try {
+        for (const asset of uploadedAssets) {
+          if (asset.backupRecordSaved || uploadedAssetsByFile[asset.fileKey]?.backupRecordSaved) {
+            setImageUploadProgress((current) => ({ ...current, [asset.fileKey]: 'Backup already saved; reusing image.' }))
+            continue
+          }
+          setImageUploadProgress((current) => ({ ...current, [asset.fileKey]: 'Saving backup record…' }))
+          await saveImageAssetRecord(supabase, asset, {
+            productId: savedProduct.id,
+            role: asset.role,
+            sortOrder: asset.sortOrder,
+          })
+          setUploadedAssetsByFile((current) => ({
+            ...current,
+            [asset.fileKey]: { ...asset, backupRecordSaved: true },
+          }))
+          setImageUploadProgress((current) => ({ ...current, [asset.fileKey]: 'Complete' }))
+        }
+      } catch (backupError) {
+        setImageUploadProgress((current) => ({
+          ...current,
+          ...Object.fromEntries(uploadedAssets.map((asset) => [
+            asset.fileKey,
+            'Error: Backup record failed; uploaded files were retained.',
+          ])),
+        }))
+        console.error('Product image backup metadata could not be saved; uploaded files were retained.', {
+          productId: savedProduct.id,
+          assets: uploadedAssets.map(({ assetId, originalPath, publicPath, thumbnailPath }) => ({
+            assetId,
+            originalPath,
+            publicPath,
+            thumbnailPath,
+          })),
+          error: backupError,
+        })
+        throw new Error(`The product and image files were saved, but original-backup metadata could not be saved. Uploaded files were kept for recovery. ${backupError.message || ''}`.trim())
+      }
+
       resetProductForm()
       await fetchAllData()
       alert(editingProduct ? 'Product updated.' : 'T-shirt added to the gallery!')
     } catch (error) {
-      alert(error.message || 'The product could not be saved.')
+      console.error('Could not complete product save:', error)
+      if (uploadedAssets.length) {
+        setImageUploadProgress((current) => ({
+          ...current,
+          ...Object.fromEntries(uploadedAssets
+            .filter((asset) => current[asset.fileKey] !== 'Complete')
+            .map((asset) => [asset.fileKey, 'Uploaded; product save needs attention. Files were retained.'])),
+        }))
+      }
+      const recoveryNotice = uploadedAssets.length
+        ? ' Uploaded image files were retained in storage for recovery.'
+        : ''
+      alert(`${error.message || 'The product could not be saved.'}${recoveryNotice}`)
     } finally {
       setUploading(false)
     }
@@ -2239,16 +2461,21 @@ export default function AdminDashboard({
           {/* Add Product */}
           <form
             onSubmit={handleAddProduct}
-            className="bg-white p-5 rounded-2xl border border-gray-200 h-fit space-y-4"
+            className={`bg-white p-5 rounded-2xl border border-gray-200 h-fit space-y-4 ${productUploadMode === 'bulk' ? 'lg:col-span-3' : ''}`}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-bold text-gray-900">{editingProduct ? 'Edit Gallery T-Shirt' : 'Add Gallery T-Shirt'}</h2>
-                <p className="mt-1 text-xs text-gray-500">Required fields are marked with an asterisk.</p>
+                <p className="mt-1 text-xs text-gray-500">{editingProduct ? 'Update this product and its image files.' : 'Create one product or prepare a batch of separate designs.'}</p>
               </div>
               {editingProduct && <button type="button" onClick={resetProductForm} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Cancel edit</button>}
             </div>
 
+            {!editingProduct && <div role="tablist" aria-label="Product upload mode" className="grid grid-cols-2 rounded-xl bg-gray-100 p-1">
+              {[['single', 'Single Upload'], ['bulk', 'Bulk Upload']].map(([mode, label]) => <button key={mode} type="button" role="tab" aria-selected={productUploadMode === mode} disabled={bulkUploadRunning} onClick={() => setProductUploadMode(mode)} className={`min-h-10 rounded-lg px-3 text-xs font-bold transition disabled:opacity-50 ${productUploadMode === mode ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>{label}</button>)}
+            </div>}
+
+            {productUploadMode === 'single' ? <>
             <div>
               <label className="text-xs font-medium text-gray-700">
                 Design Title
@@ -2307,9 +2534,29 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-medium text-gray-700">
+              Base Price (LKR)
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                value={price}
+                onChange={(event) => setPrice(event.target.value)}
+                placeholder="2800"
+                className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
+              />
+            </label>
 
-              <div>
+            <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-gray-700">
+              <input type="checkbox" checked={isProductActive} onChange={(event) => setIsProductActive(event.target.checked)} />
+              Available in customer shop
+            </label>
+
+            <details open={advancedProductSettingsOpen} onToggle={(event) => setAdvancedProductSettingsOpen(event.currentTarget.open)} className="rounded-xl border border-gray-200 p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-gray-800">Advanced Settings</summary>
+              <div className="mt-4 space-y-4">
+                <div>
                 <label className="text-xs font-medium text-gray-700">
                   Style Tag
                 </label>
@@ -2339,29 +2586,7 @@ export default function AdminDashboard({
                     Anime
                   </option>
                 </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-medium text-gray-700">
-                  Base Price (LKR)
-                </label>
-
-                <input
-                  type="number"
-                min="0"
-                step="0.01"
-                  required
-                  value={price}
-                  onChange={(e) =>
-                    setPrice(
-                      e.target.value
-                    )
-                  }
-                  placeholder="2800"
-                  className="w-full mt-1 border rounded-xl px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
+                </div>
 
             <KeywordEditor value={keywords} onChange={setKeywords} suggestions={normalizeKeywords(products.flatMap((product) => product.keywords || []))} />
 
@@ -2414,37 +2639,72 @@ export default function AdminDashboard({
               </div>
               <label className="block text-xs font-medium text-gray-700">Front print size<select value={frontPrintSize} onChange={(event) => setFrontPrintSize(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm">{['A5', 'A4', 'A3', 'Custom'].map((item) => <option key={item}>{item}</option>)}</select></label>
               {printType === 'double_side' && <label className="block text-xs font-medium text-gray-700">Back print size<select value={backPrintSize} onChange={(event) => setBackPrintSize(event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm">{['A5', 'A4', 'A3', 'Custom'].map((item) => <option key={item}>{item}</option>)}</select></label>}
-              <label className="block text-xs font-medium text-gray-700">Front reference image (optional){existingFrontArtworkUrl && <span className="ml-1 text-emerald-700">Current image saved</span>}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setFrontArtworkFile(event.target.files?.[0] || null)} className="mt-1 w-full text-xs" /></label>
-              {printType === 'double_side' && <label className="block text-xs font-medium text-gray-700">Back reference image (optional){existingBackArtworkUrl && <span className="ml-1 text-emerald-700">Current image saved</span>}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setBackArtworkFile(event.target.files?.[0] || null)} className="mt-1 w-full text-xs" /></label>}
+              <label className="block text-xs font-medium text-gray-700">Front reference image (optional){existingFrontArtworkUrl && <span className="ml-1 text-emerald-700">Current image saved</span>}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { selectArtworkFile(event.target.files?.[0], 'front'); event.currentTarget.value = '' }} className="mt-1 w-full text-xs" /></label>
+              {frontArtworkFile && <SelectedImagePreview file={frontArtworkFile} label="Front artwork" status={uploading ? imageUploadProgress[getImageFileKey(frontArtworkFile)] || 'Waiting for upload…' : imageUploadProgress[getImageFileKey(frontArtworkFile)]} onRemove={() => removeSelectedImage(frontArtworkFile)} disabled={uploading} />}
+              {printType === 'double_side' && <label className="block text-xs font-medium text-gray-700">Back reference image (optional){existingBackArtworkUrl && <span className="ml-1 text-emerald-700">Current image saved</span>}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { selectArtworkFile(event.target.files?.[0], 'back'); event.currentTarget.value = '' }} className="mt-1 w-full text-xs" /></label>}
+              {printType === 'double_side' && backArtworkFile && <SelectedImagePreview file={backArtworkFile} label="Back artwork" status={uploading ? imageUploadProgress[getImageFileKey(backArtworkFile)] || 'Waiting for upload…' : imageUploadProgress[getImageFileKey(backArtworkFile)]} onRemove={() => removeSelectedImage(backArtworkFile)} disabled={uploading} />}
             </fieldset>
+              </div>
+            </details>
 
-            <div>
-              <label className="text-xs font-medium text-gray-700">
-                Main product photo {!editingProduct && '*'}
-              </label>
+            <div className="space-y-3">
+              <div
+                onDragEnter={(event) => { event.preventDefault(); setIsImageDropActive(true) }}
+                onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setIsImageDropActive(true) }}
+                onDragLeave={(event) => {
+                  event.preventDefault()
+                  if (!event.currentTarget.contains(event.relatedTarget)) setIsImageDropActive(false)
+                }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  setIsImageDropActive(false)
+                  selectCatalogImages(event.dataTransfer.files)
+                }}
+                className={`rounded-2xl border-2 border-dashed p-4 transition sm:p-6 ${isImageDropActive ? 'border-indigo-600 bg-indigo-50 ring-2 ring-indigo-200' : 'border-gray-300 bg-gray-50 hover:border-indigo-400 hover:bg-indigo-50/50'}`}
+              >
+                <input
+                  ref={catalogImageInputRef}
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(event) => {
+                    selectCatalogImages(event.target.files)
+                    event.currentTarget.value = ''
+                  }}
+                />
+                <div className="flex flex-col items-center text-center">
+                  <div className={`mb-3 rounded-2xl p-3 ${isImageDropActive ? 'bg-indigo-100 text-indigo-700' : 'bg-white text-gray-600 shadow-sm'}`}>
+                    <UploadCloud className="h-7 w-7" />
+                  </div>
+                  <p className="text-sm font-semibold text-gray-900">
+                    {isImageDropActive ? 'Drop images to add them' : 'Drag and drop product images here'}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-600">Add multiple JPG, PNG or WebP images. The first image becomes the main photo when one is not set.</p>
+                  <p className="mt-1 text-[11px] text-gray-500">Maximum 25 MB per image</p>
+                  <button type="button" onClick={() => catalogImageInputRef.current?.click()} disabled={uploading} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-gray-900 px-4 text-sm font-semibold text-white transition hover:bg-gray-700 disabled:opacity-50">
+                    <ImagePlus className="h-4 w-4" /> Browse files
+                  </button>
+                </div>
+              </div>
 
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                required={!editingProduct}
-                onChange={(e) =>
-                  setImageFile(
-                    e.target.files?.[0] ||
-                      null
-                  )
-                }
-                className="w-full mt-1 text-xs text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-gray-100 file:font-medium"
-              />
-              {existingImageUrl && !imageFile && <img src={existingImageUrl} alt="Current main product" className="mt-2 h-20 w-20 rounded-lg bg-gray-100 object-cover" />}
-            </div>
+              {imageSelectionErrors.length > 0 && <div role="alert" className="space-y-1 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">{imageSelectionErrors.map((message, index) => <p key={`${index}-${message}`}>{message}</p>)}</div>}
 
-            <div>
-              <label className="text-xs font-medium text-gray-700">Additional product images</label>
-              <input type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={(event) => setAdditionalImageFiles(Array.from(event.target.files || []))} className="mt-1 w-full text-xs text-gray-600" />
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-gray-700">Selected images {!editingProduct && !imageFile && !existingImageUrl && '*'}</label>
+                <span className="text-[11px] text-gray-500">{(imageFile ? 1 : 0) + additionalImageFiles.length} selected</span>
+              </div>
+              {!imageFile && existingImageUrl && <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-2.5"><img src={existingImageUrl} alt="Current main product" className="h-16 w-16 rounded-lg bg-gray-100 object-cover" /><div><p className="text-xs font-semibold text-gray-800">Current main photo</p><p className="text-[11px] text-gray-500">Choose a selected image and set it as main to replace it.</p></div></div>}
+              {(imageFile || additionalImageFiles.length > 0) ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {imageFile && <SelectedImagePreview file={imageFile} isMain status={uploading ? imageUploadProgress[getImageFileKey(imageFile)] || 'Waiting for upload…' : imageUploadProgress[getImageFileKey(imageFile)]} onRemove={() => removeSelectedImage(imageFile)} disabled={uploading} />}
+                  {additionalImageFiles.map((file) => <SelectedImagePreview key={getImageFileKey(file)} file={file} status={uploading ? imageUploadProgress[getImageFileKey(file)] || 'Waiting for upload…' : imageUploadProgress[getImageFileKey(file)]} onRemove={() => removeSelectedImage(file)} onMakeMain={() => makeSelectedImageMain(file)} disabled={uploading} />)}
+                </div>
+              ) : <p className="rounded-xl border border-gray-200 bg-white p-3 text-xs text-gray-500">{editingProduct ? 'No new images selected. The current product photo will be kept.' : 'Add a main product image to continue.'}</p>}
+
               {existingProductImages.length > 0 && <div className="mt-3 grid grid-cols-3 gap-2">{existingProductImages.map((image) => <div key={image.id} className="relative overflow-hidden rounded-lg border border-gray-200"><img src={image.image_url} alt={`${title} ${image.role || 'detail'} view`} className="aspect-square w-full object-cover" /><button type="button" onClick={() => void handleDeleteProductImage(image)} aria-label="Remove product detail image" className="absolute right-1 top-1 rounded-full bg-white/95 p-1.5 text-red-700 shadow"><Trash2 className="h-4 w-4" /></button></div>)}</div>}
+              {editingProduct?.id && <ProductOriginalBackups productId={editingProduct.id} supabase={supabase} />}
             </div>
-
-            <label className="flex items-center gap-2 text-sm font-medium text-gray-700"><input type="checkbox" checked={isProductActive} onChange={(event) => setIsProductActive(event.target.checked)} /> Available in the customer shop</label>
 
             <button
               type="submit"
@@ -2457,10 +2717,20 @@ export default function AdminDashboard({
                 ? 'Uploading...'
                 : editingProduct ? 'Save product changes' : 'Publish to Gallery'}
             </button>
+            </> : null}
+            <div className={productUploadMode === 'bulk' ? 'contents' : 'hidden'}>
+              <BulkProductUploader
+              supabase={supabase}
+              shirtTypeOptions={shirtTypeOptions}
+              keywordSuggestions={normalizeKeywords(products.flatMap((product) => product.keywords || []))}
+              onComplete={() => void fetchAllData()}
+              onBusyChange={setBulkUploadRunning}
+              />
+            </div>
           </form>
 
           {/* Existing Products */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className={`${productUploadMode === 'bulk' ? 'hidden' : 'lg:col-span-2 space-y-4'}`}>
 
             <div className="rounded-2xl border border-gray-200 bg-white p-3">
 
