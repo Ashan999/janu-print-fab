@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Heart, MapPin, Plus, Save, Trash2, Upload, UserRound } from 'lucide-react'
 import { supabase, safeFileName, validateUpload, getSignedUrl } from '../lib/supabase'
 import { useToast } from '../components/ToastContext'
+import SmartImage from '../components/SmartImage'
 import { formatPrice } from '../config'
 
 const EMPTY_ADDRESS = {
@@ -215,7 +216,7 @@ export default function CustomerAccount({ user }) {
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-900"><Heart className="h-5 w-5" /> Favorites</h2>
-        {wishlist.length === 0 ? <p className="mt-3 text-sm text-gray-600">You have no saved favorites yet.</p> : <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{wishlist.map(({ product }) => <article key={product.id} className="overflow-hidden rounded-xl border border-gray-200"><img src={product.image_url} alt={product.title} className="aspect-square w-full bg-gray-100 object-cover" /><div className="p-3"><h3 className="line-clamp-2 min-h-10 text-sm font-semibold">{product.title}</h3><p className="mt-1 text-sm">{formatPrice(product.price)}</p><button type="button" onClick={() => void removeWishlistItem(product.id)} className="mt-2 min-h-9 text-sm font-semibold text-red-700">Remove favorite</button></div></article>)}</div>}
+        {wishlist.length === 0 ? <p className="mt-3 text-sm text-gray-600">You have no saved favorites yet.</p> : <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{wishlist.map(({ product }) => <article key={product.id} className="overflow-hidden rounded-xl border border-gray-200"><SmartImage src={product.image_url} alt={product.title} className="aspect-square w-full bg-gray-100" /><div className="p-3"><h3 className="line-clamp-2 min-h-10 text-sm font-semibold">{product.title}</h3><p className="mt-1 text-sm">{formatPrice(product.price)}</p><button type="button" onClick={() => void removeWishlistItem(product.id)} className="mt-2 min-h-9 text-sm font-semibold text-red-700">Remove favorite</button></div></article>)}</div>}
       </section>
     </div>
   )

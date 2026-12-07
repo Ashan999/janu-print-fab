@@ -10,6 +10,26 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        cleanupOutdatedCaches: true,
+        // The admin panel is big and only the owner uses it: do not make every
+        // customer download it in the background on their first visit.
+        globIgnores: ['**/AdminDashboard-*.js'],
+        navigateFallbackDenylist: [/^\/(robots\.txt|sitemap\.xml|google[\w-]*\.html|CNAME)$/],
+        runtimeCaching: [
+          {
+            // Catalog pictures never change (every upload gets a new random name),
+            // so keep them on the phone: repeat visits show them instantly, even offline.
+            urlPattern: ({ url }) => url.pathname.includes('/storage/v1/object/public/gallery-images/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'catalog-images',
+              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
+      },
       manifest: {
         name: 'Janu Print | Fab',
         short_name: 'Janu Print',

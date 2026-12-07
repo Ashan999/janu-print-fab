@@ -5,17 +5,25 @@ import { useLang } from '../i18n/LanguageContext'
 import { useToast } from '../components/ToastContext'
 import { useShopSettings } from '../lib/useShopSettings'
 import ColorSwatches from '../components/ColorSwatches'
+import SmartImage, { ViewerImage } from '../components/SmartImage'
 import { DEFAULT_PRODUCT_COLORS } from '../lib/productColors'
 import { formatPrice } from '../config'
 import {
   ShoppingCart, Sparkles, Truck, BadgeCheck, MessageCircle, Landmark, Heart,
-  Search, SlidersHorizontal, ChevronDown, X, ChevronLeft, ChevronRight, Minus, Plus, Phone,
+  Search, X, ChevronLeft, ChevronRight, Minus, Plus, Phone, RefreshCw, WifiOff,
 } from 'lucide-react'
 import { getPricingRules, calculateProductPrice } from '../lib/pricing'
 import { createPricingSnapshot } from '../lib/pricing'
 
 const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
-const PAGE_SIZE = 9
+// Slow / data-saver connections get smaller pages so the first screen appears sooner.
+function getPageSize() {
+  const connection = typeof navigator !== 'undefined' ? navigator.connection : null
+  const slow = connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')
+  return slow ? 6 : 9
+}
+
+const PAGE_SIZE = getPageSize()
 const DEFAULT_GARMENT_CATEGORIES = ['T-shirt', 'Polo', 'Crew neck', 'V-neck', 'Henley', 'Scoop neck', 'Boat neck', 'Off-shoulder', 'Frock', "Girls' high neck top", 'Undergarment']
 
 export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin = false }) {
@@ -29,6 +37,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   const [activeShirtTypes, setActiveShirtTypes] = useState(DEFAULT_GARMENT_CATEGORIES)
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [selectedShirtType, setSelectedShirtType] = useState('All')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -47,6 +56,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
   const fetchGalleryData = useCallback(async () => {
     setLoading(true)
+    setLoadError(false)
 
     const [
       { data: prodData, error: prodErr },
@@ -136,6 +146,8 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       setActiveShirtTypes(types.length ? types : DEFAULT_GARMENT_CATEGORIES)
     }
 
+    setLoadError(Boolean(prodErr))
+
     if (!prodErr && prodData) {
       setProducts(prodData)
 
@@ -188,7 +200,11 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   }, [user?.id])
 
   useEffect(() => {
-    void fetchGalleryData()
+    fetchGalleryData().catch((error) => {
+      console.error('Could not load the gallery:', error)
+      setLoadError(true)
+      setLoading(false)
+    })
   }, [fetchGalleryData])
 
   useEffect(() => {
@@ -262,7 +278,6 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       ? garmentStockVariants.filter((row) => row.category === category && Number(row.gsm) === gsm)
       : productStockVariants.filter((row) => String(row.product_id) === String(product.id))
     const stockRows = sharedStockReady ? [] : productColorStock.filter((row) => String(row.product_id) === String(product.id))
-    if (sharedStockReady && !variantRows.some((row) => Number(row.quantity) > 0)) return
     const assignedRows = variantRows.length ? variantRows : stockRows
     const assignedColors = assignedRows
       .map((row) => colorOptions.find((color) => String(color.id) === String(row.color_option_id)))
@@ -279,10 +294,11 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       return !rows.length || rows.some((row) => Number(row.quantity) > 0)
     })
     const color = validColors.find((item) => item.name === (savedColorHasStock ? savedSelection.color : fallbackColor))
-    const validSizeRows = variantRows.filter((row) => String(row.color_option_id) === String(color?.id) && Number(row.quantity) > 0)
-    const productSizes = product.available_sizes || ALL_SIZES
+    const validSizeRows = variantRows.filter((row) => String(row.color_option_id) === String(color?.id))
+    const productSizes = product.available_sizes?.length ? product.available_sizes : ALL_SIZES
+    const configuredSizes = ALL_SIZES.filter((size) => productSizes.includes(size) && validSizeRows.some((row) => row.size === size))
     const availableSizes = variantRows.length || sharedStockReady
-      ? ALL_SIZES.filter((size) => productSizes.includes(size) && validSizeRows.some((row) => row.size === size))
+      ? configuredSizes.length ? configuredSizes : productSizes
       : productSizes
     const selection = {
       ...(savedSelection || {}),
@@ -291,13 +307,11 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       quantity: savedSelection?.quantity || 1,
     }
 
-    if (!availableSizes.length || !availableSizes.includes(selection.size)) return
-
     const selectedColorOption = validColors.find((item) => item.name === selection.color)
     const stockForVariant = variantRows.find((row) => String(row.color_option_id) === String(selectedColorOption?.id) && row.size === selection.size)
     const stockForColor = stockRows.find((row) => String(row.color_option_id) === String(selectedColorOption?.id))
-    const stockLimit = variantRows.length || sharedStockReady ? Number(stockForVariant?.quantity) || 0 : stockRows.length ? Number(stockForColor?.quantity) || 0 : 99
-    if (stockLimit <= 0) return
+    const availableStock = variantRows.length || sharedStockReady ? Number(stockForVariant?.quantity) || 0 : stockRows.length ? Number(stockForColor?.quantity) || 0 : 0
+    const stockLimit = availableStock > 0 ? Math.min(99, availableStock) : 99
     const calculatedPrice = getProductCalculatedPrice(product)
     if (!(Number(calculatedPrice.price) > 0)) {
       setPriceInquiryProduct(product)
@@ -313,7 +327,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       unit_price: finalPrice,
       color: selection.color,
       size: selection.size,
-      quantity: Math.max(1, Math.min(99, stockLimit, Number(selection.quantity) || 1)),
+      quantity: Math.max(1, Math.min(stockLimit, Number(selection.quantity) || 1)),
       image_url: product.image_url,
       price_snapshot: createPricingSnapshot(calculatedPrice),
 
@@ -424,8 +438,10 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         }
       `}</style>
 
-      <section className="bg-gradient-to-r from-gray-900 via-gray-800 to-black text-white rounded-3xl p-5 sm:p-10 mb-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-        <div className="max-w-xl">
+      <section className="relative overflow-hidden bg-gradient-to-r from-gray-900 via-gray-800 to-black text-white rounded-3xl p-5 sm:p-10 mb-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-indigo-500/25 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-amber-500/15 blur-3xl" />
+        <div className="relative max-w-xl">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider bg-white/10 px-3 py-1 rounded-full mb-3">
             <Sparkles className="w-4 h-4" />
             {t('hero.badge')}
@@ -444,7 +460,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
           <button
             type="button"
             onClick={onGoToCustom}
-            className="min-h-12 bg-white text-black font-semibold px-6 py-3 rounded-xl text-sm hover:bg-gray-100 active:scale-95 transition shrink-0 shadow-lg focus-visible:ring-2 ring-indigo-400"
+            className="relative min-h-12 bg-white text-black font-semibold px-6 py-3 rounded-xl text-sm hover:bg-gray-100 active:scale-95 transition shrink-0 shadow-lg focus-visible:ring-2 ring-indigo-400"
           >
             {t('hero.cta')} →
           </button>
@@ -463,41 +479,76 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         ))}
       </div>
 
-      <div className="sticky top-16 z-30 -mx-4 mb-5 space-y-3 border-y border-gray-200 bg-white/95 px-4 py-3 backdrop-blur">
-        <button
-          type="button"
-          onClick={() => setFiltersOpen((open) => !open)}
-          aria-expanded={filtersOpen}
-          aria-controls="gallery-filters"
-          className="flex min-h-12 w-full items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-4 text-left font-semibold text-gray-900 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-        >
-          <span className="flex items-center gap-2">
-            <SlidersHorizontal className="h-4 w-4 text-indigo-700" />
-
-            {t('filter.category')}
-
-            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800">
-              {filtered.length}
-            </span>
-          </span>
-
-          <ChevronDown
-            className={`h-5 w-5 transition-transform ${
-              filtersOpen ? 'rotate-180' : ''
+      <div className="sticky top-16 z-30 -mx-4 mb-5 space-y-2 border-y border-gray-200 bg-white/95 px-4 py-2.5 backdrop-blur">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((open) => !open)}
+            aria-expanded={filtersOpen}
+            aria-controls="gallery-filters"
+            aria-label={t('filter.searchPlaceholder')}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition focus-visible:ring-2 ring-indigo-500 ${
+              filtersOpen || searchTerm
+                ? 'border-indigo-600 bg-indigo-600 text-white'
+                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
             }`}
-          />
-        </button>
+          >
+            <Search className="h-4 w-4" />
+          </button>
+
+          <div
+            role="group"
+            aria-label={t('filter.style')}
+            className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto"
+          >
+            {loading && [1, 2, 3].map((pill) => (
+              <span key={pill} aria-hidden="true" className="h-10 w-20 shrink-0 animate-pulse rounded-full bg-gray-100" />
+            ))}
+            {!loading && shirtTypeButtons.map((st) => (
+              <button
+                key={st}
+                type="button"
+                aria-pressed={selectedShirtType === st}
+                onClick={() => {
+                  setSelectedShirtType(st)
+                  setVisibleCount(PAGE_SIZE)
+                }}
+                className={`min-h-10 px-3.5 rounded-full text-sm font-medium whitespace-nowrap transition focus-visible:ring-2 ring-indigo-500 ${
+                  selectedShirtType === st
+                    ? 'bg-indigo-600 text-white shadow-md'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                {st === 'All' ? t('filter.all') : tl('shirt', st)}
+              </button>
+            ))}
+          </div>
+
+          {(selectedShirtType !== 'All' || searchTerm) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedShirtType('All')
+                setSearchTerm('')
+                setVisibleCount(PAGE_SIZE)
+              }}
+              aria-label={t('filter.reset')}
+              title={t('filter.reset')}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-950 focus-visible:ring-2 ring-indigo-500"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
 
         {filtersOpen && (
-          <div
-            id="gallery-filters"
-            className="space-y-4 rounded-xl border border-gray-200 bg-white p-3 sm:p-4"
-          >
+          <div id="gallery-filters">
             <label className="relative block">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
 
               <input
                 type="search"
+                autoFocus
                 value={searchTerm}
                 onChange={(event) => {
                   setSearchTerm(event.target.value)
@@ -505,73 +556,58 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                 }}
                 placeholder={t('filter.searchPlaceholder')}
                 aria-label={t('filter.searchPlaceholder')}
-                className="min-h-11 w-full rounded-xl border border-gray-200 py-2 pl-9 pr-3 text-sm focus:border-indigo-400 focus:outline-none"
+                className="min-h-11 w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-400 focus:outline-none"
               />
             </label>
-
-            <div>
-              <p className="mb-2 text-xs font-semibold text-gray-700">{t('filter.style')}</p>
-
-              <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-                {shirtTypeButtons.map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => {
-                      setSelectedShirtType(st)
-                      setVisibleCount(PAGE_SIZE)
-                    }}
-                    className={`min-h-10 px-3.5 rounded-full text-sm font-medium whitespace-nowrap transition focus-visible:ring-2 ring-indigo-500 ${
-                      selectedShirtType === st
-                        ? 'bg-indigo-600 text-white shadow-md'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    {st === 'All' ? t('filter.all') : tl('shirt', st)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedShirtType('All')
-                  setSearchTerm('')
-                  setVisibleCount(PAGE_SIZE)
-                }}
-                className="min-h-10 rounded-lg px-3 text-sm font-medium text-gray-600 underline-offset-4 hover:text-gray-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-              >
-                {t('filter.reset')}
-              </button>
-            </div>
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2">
-          {!loading ? (
-            <p className="text-xs text-gray-600">
-              {t('filter.count', { count: filtered.length })}
-            </p>
-          ) : (
-            <span />
-          )}
-
-        </div>
+        {!loading && (
+          <p className="text-xs text-gray-600">
+            {t('filter.count', { count: filtered.length })}
+          </p>
+        )}
       </div>
 
       {loading ? (
         <div
           className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3"
+          role="status"
           aria-label={t('gallery.loading')}
         >
-          {[1, 2, 3].map((number) => (
-            <div
-              key={number}
-              className="aspect-[3/4] animate-pulse rounded-2xl bg-gray-100 sm:aspect-auto sm:h-96"
-            />
+          {Array.from({ length: 6 }, (_, number) => (
+            <div key={number} className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+              <div className="img-shimmer aspect-[4/3] sm:aspect-square" />
+              <div className="space-y-2.5 p-3 sm:p-4">
+                <div className="h-3.5 w-3/4 rounded bg-gray-100" />
+                <div className="h-3.5 w-1/3 rounded bg-gray-100" />
+                <div className="flex gap-1.5 pt-1">
+                  {[1, 2, 3, 4].map((dot) => (
+                    <div key={dot} className="h-7 w-7 rounded-full bg-gray-100" />
+                  ))}
+                </div>
+              </div>
+            </div>
           ))}
+        </div>
+      ) : loadError && products.length === 0 ? (
+        <div role="alert" className="rounded-2xl border border-dashed border-gray-200 bg-white px-4 py-14 text-center">
+          <WifiOff className="mx-auto h-8 w-8 text-gray-400" aria-hidden="true" />
+          <p className="mx-auto mt-3 max-w-xs text-sm text-gray-700">{t('gallery.loadError')}</p>
+          <button
+            type="button"
+            onClick={() => {
+              fetchGalleryData().catch((error) => {
+                console.error('Could not load the gallery:', error)
+                setLoadError(true)
+                setLoading(false)
+              })
+            }}
+            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-gray-900 px-5 text-sm font-semibold text-white hover:bg-gray-800 active:scale-95 focus-visible:ring-2 ring-indigo-500"
+          >
+            <RefreshCw className="h-4 w-4" />
+            {t('gallery.retry')}
+          </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-2xl border border-dashed border-gray-200">
@@ -606,7 +642,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-            {shownProducts.map((product) => {
+            {shownProducts.map((product, productIndex) => {
               const productCategory = product.shirt_type || product.garment_category || 'Crew neck'
               const productGsm = Number(product.gsm) || 0
               const variantRows = sharedStockReady
@@ -631,14 +667,8 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                 })
                 .filter((color) => color.id)
               const hasConfiguredStock = sharedStockReady || variantRows.length > 0 || colorStockRows.length > 0
-              const productColors = hasConfiguredStock ? configuredColors : colorOptions
-              const productSizes = product.available_sizes || ALL_SIZES
-              const soldOut = sharedStockReady
-                ? !variantRows.some((row) => Number(row.quantity) > 0 && productSizes.includes(row.size))
-                : variantRows.length
-                ? variantRows.every((row) => Number(row.quantity) <= 0) || !variantRows.some((row) => Number(row.quantity) > 0 && productSizes.includes(row.size))
-                : productSizes.length === 0 || (colorStockRows.length > 0 && configuredColors.every((color) => color.quantity <= 0))
-              const noAvailableColors = productColors.length === 0
+              const productColors = hasConfiguredStock && configuredColors.length ? configuredColors : colorOptions
+              const productSizes = product.available_sizes?.length ? product.available_sizes : ALL_SIZES
 
               const savedSelection = selections[product.id]
               const fallbackColor = productColors.find((color) => !('quantity' in color) || color.quantity > 0)?.name || productColors[0]?.name || 'Black'
@@ -648,8 +678,9 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
               const selectedColorName = savedColorHasStock ? savedSelection.color : fallbackColor
               const selectedColor = productColors.find((color) => color.name === selectedColorName)
               const selectedColorId = selectedColor?.id
+              const configuredSizes = ALL_SIZES.filter((size) => productSizes.includes(size) && variantRows.some((row) => String(row.color_option_id) === String(selectedColorId) && row.size === size))
               const availableSizes = variantRows.length || sharedStockReady
-                ? ALL_SIZES.filter((size) => productSizes.includes(size) && variantRows.some((row) => String(row.color_option_id) === String(selectedColorId) && row.size === size && Number(row.quantity) > 0))
+                ? configuredSizes.length ? configuredSizes : productSizes
                 : productSizes
               const selection = {
                 ...(savedSelection || {}),
@@ -662,7 +693,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
               const selectedColorStock = variantRows.length || sharedStockReady
                 ? Number(selectedVariantStock?.quantity) || 0
                 : colorStockRows.length ? Number(legacyColorStock?.quantity) || 0 : 99
-              const maxQuantity = Math.min(99, selectedColorStock)
+              const maxQuantity = Math.min(99, selectedColorStock || 99)
               const selectedQuantity = Math.max(1, Math.min(maxQuantity || 1, Number(selection.quantity) || 1))
 
               const calculatedPrice = getProductCalculatedPrice(product)
@@ -678,11 +709,11 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
               return (
                 <article
                   key={product.id}
-                  className="animate-card-in bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col"
+                  className="animate-card-in bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition duration-300 flex flex-col"
                 >
                   <div className="aspect-[4/3] bg-gray-100 relative overflow-hidden sm:aspect-square">
-                    <button type="button" onClick={() => setImageViewer({ items: productImages, index: 0 })} aria-label={`View images for ${product.title}`} className="h-full w-full cursor-zoom-in">
-                      <img src={product.image_url} alt={product.title} loading="lazy" decoding="async" className={`h-full w-full object-cover transition duration-300 ${soldOut ? 'opacity-50 grayscale' : 'hover:scale-105'}`} />
+                    <button type="button" onClick={() => setImageViewer({ items: productImages, index: 0 })} aria-label={`View images for ${product.title}`} className="group h-full w-full cursor-zoom-in">
+                      <SmartImage src={product.image_url} alt={product.title} priority={productIndex < 3} className="h-full w-full" imgClassName="group-hover:scale-105" />
                     </button>
 
                     {!isAdmin && <button type="button" onClick={() => void toggleWishlist(product)} aria-label={wishlistIds.includes(String(product.id)) ? `Remove ${product.title} from favorites` : `Add ${product.title} to favorites`} aria-pressed={wishlistIds.includes(String(product.id))} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:right-3 sm:top-3 sm:h-10 sm:w-10">
@@ -697,11 +728,6 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
                     </div>
 
-                    {soldOut && (
-                      <span className="absolute right-2 top-2 rounded-full bg-red-700 px-2 py-1 text-[10px] font-bold text-white sm:right-3 sm:top-3 sm:px-3 sm:text-xs">
-                        {t('product.soldOut')}
-                      </span>
-                    )}
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between space-y-3 p-2 sm:space-y-4 sm:p-4">
@@ -736,13 +762,11 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         <ColorSwatches
                           colors={productColors.map((color) => ({
                             ...color,
-                            disabled: 'quantity' in color && color.quantity <= 0,
                           }))}
                           value={selection.color}
                           onChange={(color) =>
                             handleSelect(product.id, 'color', color)
                           }
-                          disabled={soldOut || noAvailableColors}
                         />
                         {hasConfiguredStock && selectedColor && selectedColor.quantity <= selectedColor.low_stock_threshold && selectedColor.quantity > 0 && (
                           <p className="mt-1 text-[11px] font-medium text-amber-700">Low stock: {selectedColor.quantity} available in this colour</p>
@@ -813,12 +837,12 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         <button
                           type="button"
                           onClick={() => handleAdd(product)}
-                          disabled={soldOut || noAvailableColors || selectedColorStock <= 0 || !selection.size}
                           aria-label={priceAvailable ? `Add ${product.title} to cart` : `Ask about the price of ${product.title}`}
                           title={priceAvailable ? t('product.add') : t('product.askForPrice')}
-                          className="flex h-9 w-9 items-center justify-center rounded-full bg-red-600 text-white shadow-sm transition hover:bg-red-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:bg-gray-300 sm:h-10 sm:w-10"
+                          className="flex h-9 w-9 items-center justify-center gap-2 rounded-full bg-red-600 text-white shadow-sm transition hover:bg-red-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:bg-gray-300 sm:h-10 sm:w-auto sm:px-4"
                         >
                           <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5" />
+                          <span className="hidden text-sm font-semibold sm:inline">{priceAvailable ? t('product.add') : t('product.askForPrice')}</span>
                         </button>
                       </div>
                     </div>
@@ -838,7 +862,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         <div role="dialog" aria-modal="true" aria-label="Product image viewer" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setImageViewer(null) }}>
           <button type="button" aria-label="Close image viewer" onClick={() => setImageViewer(null)} className="absolute right-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white"><X className="h-6 w-6" /></button>
           {imageViewer.items.length > 1 && <button type="button" aria-label="Previous image" onClick={() => setImageViewer((current) => ({ ...current, index: (current.index - 1 + current.items.length) % current.items.length }))} className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white"><ChevronLeft className="h-6 w-6" /></button>}
-          <div className="flex max-h-full max-w-5xl flex-col items-center gap-3"><img src={imageViewer.items[imageViewer.index].url} alt={`${imageViewer.items[imageViewer.index].role} product view`} className="max-h-[80vh] max-w-full object-contain" /><p className="text-sm font-semibold text-white">{imageViewer.items[imageViewer.index].role} · {imageViewer.index + 1} of {imageViewer.items.length}</p></div>
+          <div className="flex max-h-full max-w-5xl flex-col items-center gap-3"><ViewerImage key={imageViewer.items[imageViewer.index].url} url={imageViewer.items[imageViewer.index].url} alt={`${imageViewer.items[imageViewer.index].role} product view`} /><p className="text-sm font-semibold text-white">{imageViewer.items[imageViewer.index].role} · {imageViewer.index + 1} of {imageViewer.items.length}</p></div>
           {imageViewer.items.length > 1 && <button type="button" aria-label="Next image" onClick={() => setImageViewer((current) => ({ ...current, index: (current.index + 1) % current.items.length }))} className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white"><ChevronRight className="h-6 w-6" /></button>}
         </div>
       )}
@@ -848,7 +872,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
           <section className="relative w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <button type="button" aria-label={t('common.close')} onClick={() => setPriceInquiryProduct(null)} className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100"><X className="h-5 w-5" /></button>
             <div className="flex items-center gap-3 pr-10">
-              <img src={priceInquiryProduct.image_url} alt={priceInquiryProduct.title} className="h-16 w-16 rounded-xl object-cover" />
+              <SmartImage src={priceInquiryProduct.image_url} alt={priceInquiryProduct.title} priority className="h-16 w-16 shrink-0 rounded-xl" />
               <div>
                 <h2 id="price-inquiry-title" className="text-lg font-bold text-gray-900">{t('product.priceInquiryTitle')}</h2>
                 <p className="mt-1 text-sm font-medium text-gray-700">{priceInquiryProduct.title}</p>

@@ -3,6 +3,7 @@ import { Package, ExternalLink, Shirt, Printer, RotateCcw, Ban, Truck } from 'lu
 import { openPrivateFile, supabase } from '../lib/supabase'
 import { useLang } from '../i18n/LanguageContext'
 import { useToast } from '../components/ToastContext'
+import SmartImage from '../components/SmartImage'
 import { formatPrice, SHOP } from '../config'
 import { useCart } from '../context/CartContext'
 import { getPricingRules, calculateProductPrice } from '../lib/pricing'
@@ -274,7 +275,7 @@ export default function CustomerOrders({ user, onOpenAuth, onGoToGallery }) {
                     return (
                       <div key={item.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-gray-50 p-3">
                         {item.image_url ? (
-                          <img src={item.image_url} alt={item.title || ''} loading="lazy" decoding="async" className="h-14 w-14 rounded-lg object-cover" />
+                          <SmartImage src={item.image_url} alt={item.title || ''} className="h-14 w-14 shrink-0 rounded-lg" />
                         ) : (
                           <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-white">
                             <Shirt className="h-6 w-6 text-gray-500" />

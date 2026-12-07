@@ -4,11 +4,15 @@ import { useCart } from './context/CartContext'
 import Navbar from './components/Navbar'
 import InfoPage from './pages/InfoPage'
 import Footer from './components/Footer'
-import { MessageCircle } from 'lucide-react'
+import { MessageCircle, WifiOff } from 'lucide-react'
 import { useShopSettings } from './lib/useShopSettings'
 import { useLang } from './i18n/LanguageContext'
 
-const PrintGallery = lazy(() => import('./pages/PrintGallery'))
+// Start downloading the gallery page right away (it is the first screen), instead
+// of waiting until the rest of the app has been parsed and rendered.
+const galleryChunk = import('./pages/PrintGallery')
+galleryChunk.catch(() => {})
+const PrintGallery = lazy(() => galleryChunk)
 const CustomDesignUploader = lazy(() => import('./pages/CustomDesignUploader'))
 const CustomerOrders = lazy(() => import('./pages/CustomerOrders'))
 const CustomerAccount = lazy(() => import('./pages/CustomerAccount'))
@@ -24,6 +28,7 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [isAdmin, setIsAdmin] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
+  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false)
   const authCheckId = useRef(0)
   const verifiedUserId = useRef(null)
 
@@ -103,6 +108,17 @@ export default function App() {
     }
   }, [refreshCurrentSession, updateCurrentUser])
 
+  useEffect(() => {
+    const goOnline = () => setOnline(true)
+    const goOffline = () => setOnline(false)
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
+
   const handleLogout = async () => {
     await supabase.auth.signOut()
     setUser(null)
@@ -120,6 +136,13 @@ export default function App() {
         onLogout={handleLogout}
         onOpenCart={() => setIsCartOpen(true)}
       />
+
+      {!online && (
+        <div role="status" className="flex items-center justify-center gap-2 bg-amber-100 px-3 py-2 text-center text-xs font-medium text-amber-900">
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {t('net.offline')}
+        </div>
+      )}
 
       <main>
         <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-12"><div className="h-64 animate-pulse rounded-2xl bg-gray-100" /></div>}>
