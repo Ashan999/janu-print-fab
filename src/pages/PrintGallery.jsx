@@ -6,11 +6,20 @@ import { useToast } from '../components/ToastContext'
 import { useShopSettings } from '../lib/useShopSettings'
 import ColorSwatches from '../components/ColorSwatches'
 import SmartImage, { ViewerImage } from '../components/SmartImage'
+import CustomerVisualCategoryFilter from '../components/categories/CustomerVisualCategoryFilter'
 import { DEFAULT_PRODUCT_COLORS } from '../lib/productColors'
 import { formatPrice } from '../config'
 import {
+  DEFAULT_MAIN_CATEGORY,
+  getActiveFitModels,
+  getActiveMainCategories,
+  getActiveNeckStyles,
+  isProductVisibleInVisualCategories,
+  matchesSelectedFitModels,
+} from '../lib/visualCategoryRules'
+import {
   ShoppingCart, Sparkles, Truck, BadgeCheck, MessageCircle, Landmark, Heart,
-  Search, X, ChevronLeft, ChevronRight, Minus, Plus, Phone, RefreshCw, WifiOff,
+  X, ChevronLeft, ChevronRight, Minus, Plus, Phone, RefreshCw, WifiOff,
 } from 'lucide-react'
 import { getPricingRules, calculateProductPrice } from '../lib/pricing'
 import { createPricingSnapshot } from '../lib/pricing'
@@ -24,8 +33,6 @@ function getPageSize() {
 }
 
 const PAGE_SIZE = getPageSize()
-const DEFAULT_GARMENT_CATEGORIES = ['T-shirt', 'Polo', 'Crew neck', 'V-neck', 'Henley', 'Scoop neck', 'Boat neck', 'Off-shoulder', 'Frock', "Girls' high neck top", 'Undergarment']
-
 export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin = false }) {
   const [products, setProducts] = useState([])
   const [pricingRules, setPricingRules] = useState([])
@@ -34,12 +41,14 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   const [productStockVariants, setProductStockVariants] = useState([])
   const [garmentStockVariants, setGarmentStockVariants] = useState([])
   const [sharedStockReady, setSharedStockReady] = useState(false)
-  const [activeShirtTypes, setActiveShirtTypes] = useState(DEFAULT_GARMENT_CATEGORIES)
+  const [categories, setCategories] = useState([])
 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
-  const [selectedShirtType, setSelectedShirtType] = useState('All')
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [selectedMainCategory, setSelectedMainCategory] = useState('All')
+  const [selectedFitModels, setSelectedFitModels] = useState([])
+  const [selectedNeckStyle, setSelectedNeckStyle] = useState('All')
+  const [selectedAudience, setSelectedAudience] = useState('All')
   const [searchTerm, setSearchTerm] = useState('')
   const [selections, setSelections] = useState({})
   const [priceInquiryProduct, setPriceInquiryProduct] = useState(null)
@@ -48,6 +57,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   const [wishlistIds, setWishlistIds] = useState([])
   const [imageViewer, setImageViewer] = useState(null)
   const loadMoreSentinel = useRef(null)
+  const categoriesSnapshot = useRef([])
 
   const { addToCart, setIsCartOpen } = useCart()
   const { t, tl } = useLang()
@@ -138,12 +148,9 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       setSharedStockReady(true)
     }
 
-    if (catData?.length) {
-      const types = catData
-        .filter((c) => c.group_type === 'shirt_type' && c.is_active)
-        .map((c) => c.label)
-
-      setActiveShirtTypes(types.length ? types : DEFAULT_GARMENT_CATEGORIES)
+    if (!catErr) {
+      categoriesSnapshot.current = catData || []
+      setCategories(catData || [])
     }
 
     setLoadError(Boolean(prodErr))
@@ -206,6 +213,85 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
       setLoading(false)
     })
   }, [fetchGalleryData])
+
+  useEffect(() => {
+    let active = true
+    let categoryRefreshTimer
+    let productRefreshTimer
+    const refreshCategoryData = async () => {
+      const { data: categoryData, error: categoryError } = await supabase
+        .from('category_settings')
+        .select('*')
+        .order('sort_order', { ascending: true })
+      if (!active) return
+      if (categoryError) console.error('Could not refresh gallery filters:', categoryError)
+      else {
+        const nextCategories = categoryData || []
+        const changed = JSON.stringify(nextCategories) !== JSON.stringify(categoriesSnapshot.current)
+        if (!changed) return
+        categoriesSnapshot.current = nextCategories
+        setCategories(nextCategories)
+      }
+
+    }
+
+    const refreshProductData = async () => {
+      const { data: nextProducts, error: productError } = await supabase
+        .from('products')
+        .select('*')
+        .order('created_at', { ascending: false })
+      if (!active) return
+      if (productError) console.error('Could not refresh gallery products:', productError)
+      else setProducts(nextProducts || [])
+    }
+
+    const scheduleCategoryRefresh = () => {
+      window.clearTimeout(categoryRefreshTimer)
+      categoryRefreshTimer = window.setTimeout(() => { void refreshCategoryData() }, 150)
+    }
+    const scheduleProductRefresh = () => {
+      window.clearTimeout(productRefreshTimer)
+      productRefreshTimer = window.setTimeout(() => { void refreshProductData() }, 150)
+    }
+    const channel = supabase
+      .channel('gallery-category-filter-updates')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'category_settings' }, scheduleCategoryRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, scheduleProductRefresh)
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn(`Gallery category/product realtime unavailable (${status}); using periodic refresh.`)
+        }
+      })
+    const pollTimer = window.setInterval(() => {
+      void refreshCategoryData()
+      void refreshProductData()
+    }, 30000)
+
+    return () => {
+      active = false
+      window.clearTimeout(categoryRefreshTimer)
+      window.clearTimeout(productRefreshTimer)
+      window.clearInterval(pollTimer)
+      void supabase.removeChannel(channel)
+    }
+  }, [])
+
+  useEffect(() => {
+    const activeMainCategories = getActiveMainCategories(categories)
+    const selectedMain = activeMainCategories.find((item) => item.label === selectedMainCategory)
+    const activeFitModels = selectedMain ? getActiveFitModels(categories, selectedMain.id) : []
+    const activeNeckStyles = getActiveNeckStyles(categories)
+
+    setSelectedMainCategory((current) => (
+      current === 'All' || activeMainCategories.some((item) => item.label === current) ? current : 'All'
+    ))
+    setSelectedFitModels((current) => current.filter((fitModel) => (
+      activeFitModels.some((item) => item.label === fitModel)
+    )))
+    setSelectedNeckStyle((current) => (
+      current === 'All' || activeNeckStyles.some((item) => item.label === current) ? current : 'All'
+    ))
+  }, [categories, selectedMainCategory])
 
   useEffect(() => {
     if (!imageViewer) return undefined
@@ -346,23 +432,26 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
     })
   }
 
-  const visibleProducts = products.filter(
-      (product) => product.is_active !== false &&
-      activeShirtTypes.includes(product.shirt_type || product.garment_category || 'Crew neck')
+  const visibleProducts = products.filter((product) =>
+    product.is_active !== false && isProductVisibleInVisualCategories(product, categories)
   )
 
   const searchQuery = searchTerm.trim().toLocaleLowerCase()
 
   const filtered = visibleProducts.filter((product) => {
-    const matchesFilters =
-      (selectedShirtType === 'All' ||
-        (product.shirt_type || product.garment_category || 'Crew neck') === selectedShirtType)
+    const productMainCategory = String(product.main_category || DEFAULT_MAIN_CATEGORY).trim() || DEFAULT_MAIN_CATEGORY
+    const matchesFilters = (selectedMainCategory === 'All' || productMainCategory === selectedMainCategory)
+      && matchesSelectedFitModels(product, selectedFitModels)
+      && (selectedNeckStyle === 'All' || (product.shirt_type || product.garment_category) === selectedNeckStyle)
+      && (selectedAudience === 'All' || (product.audience || 'Male') === selectedAudience)
 
     if (!matchesFilters || !searchQuery) return matchesFilters
 
     const searchableText = [
       product.title,
       product.category,
+      product.main_category,
+      product.fit_model,
       product.shirt_type,
       product.garment_category,
       product.gsm,
@@ -387,8 +476,6 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
     observer.observe(loadMoreSentinel.current)
     return () => observer.disconnect()
   }, [loading, visibleCount, filtered.length])
-
-  const shirtTypeButtons = ['All', ...activeShirtTypes]
 
   const trustItems = [
     [Truck, 'trust.delivery'],
@@ -479,93 +566,49 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         ))}
       </div>
 
-      <div className="sticky top-16 z-30 -mx-4 mb-5 space-y-2 border-y border-gray-200 bg-white/95 px-4 py-2.5 backdrop-blur">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((open) => !open)}
-            aria-expanded={filtersOpen}
-            aria-controls="gallery-filters"
-            aria-label={t('filter.searchPlaceholder')}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition focus-visible:ring-2 ring-indigo-500 ${
-              filtersOpen || searchTerm
-                ? 'border-indigo-600 bg-indigo-600 text-white'
-                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
-            }`}
-          >
-            <Search className="h-4 w-4" />
-          </button>
-
-          <div
-            role="group"
-            aria-label={t('filter.style')}
-            className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto"
-          >
-            {loading && [1, 2, 3].map((pill) => (
-              <span key={pill} aria-hidden="true" className="h-10 w-20 shrink-0 animate-pulse rounded-full bg-gray-100" />
-            ))}
-            {!loading && shirtTypeButtons.map((st) => (
-              <button
-                key={st}
-                type="button"
-                aria-pressed={selectedShirtType === st}
-                onClick={() => {
-                  setSelectedShirtType(st)
-                  setVisibleCount(PAGE_SIZE)
-                }}
-                className={`min-h-10 px-3.5 rounded-full text-sm font-medium whitespace-nowrap transition focus-visible:ring-2 ring-indigo-500 ${
-                  selectedShirtType === st
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                {st === 'All' ? t('filter.all') : tl('shirt', st)}
-              </button>
-            ))}
-          </div>
-
-          {(selectedShirtType !== 'All' || searchTerm) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedShirtType('All')
-                setSearchTerm('')
-                setVisibleCount(PAGE_SIZE)
-              }}
-              aria-label={t('filter.reset')}
-              title={t('filter.reset')}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-950 focus-visible:ring-2 ring-indigo-500"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-
-        {filtersOpen && (
-          <div id="gallery-filters">
-            <label className="relative block">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-
-              <input
-                type="search"
-                autoFocus
-                value={searchTerm}
-                onChange={(event) => {
-                  setSearchTerm(event.target.value)
-                  setVisibleCount(PAGE_SIZE)
-                }}
-                placeholder={t('filter.searchPlaceholder')}
-                aria-label={t('filter.searchPlaceholder')}
-                className="min-h-11 w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-400 focus:outline-none"
-              />
-            </label>
+      <div className="mb-5 space-y-3 rounded-2xl border border-gray-200 bg-white p-3 sm:p-4">
+        {!loading && (
+          <CustomerVisualCategoryFilter
+            categories={categories}
+            products={visibleProducts}
+            mainCategory={selectedMainCategory}
+            fitModels={selectedFitModels}
+            neckStyle={selectedNeckStyle}
+            onMainCategoryChange={(value) => {
+              setSelectedMainCategory(value)
+              setSelectedFitModels([])
+              setVisibleCount(PAGE_SIZE)
+            }}
+            onFitModelsChange={(values) => {
+              setSelectedFitModels(values)
+              setVisibleCount(PAGE_SIZE)
+            }}
+            onNeckStyleChange={(value) => {
+              setSelectedNeckStyle(value)
+              setVisibleCount(PAGE_SIZE)
+            }}
+            audience={selectedAudience}
+            onAudienceChange={(value) => {
+              setSelectedAudience(value)
+              setVisibleCount(PAGE_SIZE)
+            }}
+            searchTerm={searchTerm}
+            onSearchChange={(value) => {
+              setSearchTerm(value)
+              setVisibleCount(PAGE_SIZE)
+            }}
+            t={t}
+          />
+        )}
+        {loading && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" aria-hidden="true">
+            {[1, 2, 3, 4].map((item) => <span key={item} className="h-20 animate-pulse rounded-2xl bg-gray-100" />)}
           </div>
         )}
-
         {!loading && (
-          <p className="text-xs text-gray-600">
-            {t('filter.count', { count: filtered.length })}
-          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p className="text-xs text-gray-600">{t('filter.count', { count: filtered.length })}</p>
+          </div>
         )}
       </div>
 
@@ -619,7 +662,10 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
             <button
               type="button"
               onClick={() => {
-                setSelectedShirtType('All')
+                setSelectedMainCategory('All')
+                setSelectedFitModels([])
+                setSelectedNeckStyle('All')
+                setSelectedAudience('All')
                 setSearchTerm('')
                 setVisibleCount(PAGE_SIZE)
               }}
@@ -724,6 +770,9 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                       <span className="rounded-full bg-black/80 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">
                         {tl('shirt', product.shirt_type || product.garment_category || 'Crew neck')}
                       </span>
+                      {product.fit_model && <span className="rounded-full bg-[#c8102e]/90 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">
+                        {t(`fitModel.${product.fit_model}`)}
+                      </span>}
                       {product.garment_category && product.garment_category !== (product.shirt_type || '') && <span className="rounded-full bg-indigo-700/90 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">{product.garment_category}</span>}
 
                     </div>

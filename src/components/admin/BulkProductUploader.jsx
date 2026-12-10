@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, ImagePlus, LoaderCircle, Trash2, UploadCloud
 import KeywordEditor from '../KeywordEditor'
 import { uploadCatalogImage, saveImageAssetRecord } from '../../lib/imageAssetStorage'
 import { validateCatalogImage } from '../../lib/imageProcessing'
+import { DEFAULT_MAIN_CATEGORY, getActiveFitModels, getActiveMainCategories } from '../../lib/visualCategoryRules'
 
 const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
 const MAX_CONCURRENT_UPLOADS = 3
@@ -87,6 +88,9 @@ function BulkImageCard({ item, selected, onToggle, onRemove, onTitleChange, disa
 export default function BulkProductUploader({
   supabase,
   shirtTypeOptions,
+  neckStyleOptions = [],
+  categories = [],
+  mainCategoryOptions = [],
   keywordSuggestions,
   onComplete,
   onBusyChange,
@@ -99,7 +103,9 @@ export default function BulkProductUploader({
   const [cancelRequested, setCancelRequested] = useState(false)
   const [settingsApplied, setSettingsApplied] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [shirtType, setShirtType] = useState(shirtTypeOptions[0] || 'Crew neck')
+  const [shirtType, setShirtType] = useState(neckStyleOptions[0] || shirtTypeOptions[0] || 'Crew neck')
+  const [mainCategory, setMainCategory] = useState(DEFAULT_MAIN_CATEGORY)
+  const [fitModel, setFitModel] = useState('')
   const [category, setCategory] = useState('Graphic')
   const [price, setPrice] = useState('')
   const [keywords, setKeywords] = useState([])
@@ -115,6 +121,18 @@ export default function BulkProductUploader({
   const cancelRef = useRef(false)
   const knownFingerprintsRef = useRef(new Set())
   const runLockRef = useRef(false)
+  const activeMainCategories = mainCategoryOptions.length
+    ? mainCategoryOptions
+    : getActiveMainCategories(categories)
+  const selectedMainCategory = activeMainCategories.find((item) => item.label === mainCategory)
+    || activeMainCategories.find((item) => item.label === DEFAULT_MAIN_CATEGORY)
+    || activeMainCategories[0]
+  const fitModelOptions = selectedMainCategory
+    ? getActiveFitModels(categories, selectedMainCategory.id).map((item) => item.label)
+    : []
+  const selectedFitModel = fitModelOptions.includes(fitModel) ? fitModel : fitModelOptions[0] || fitModel
+  const selectedNeckStyle = neckStyleOptions.includes(shirtType) ? shirtType : ''
+  const selectedMainCategoryLabel = selectedMainCategory?.label || mainCategory
 
   const updateItem = (id, patch) => {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)))
@@ -195,9 +213,19 @@ export default function BulkProductUploader({
       setApplyMessage('Select at least one available size.')
       return
     }
+    if (!neckStyleOptions.includes(selectedNeckStyle)) {
+      setApplyMessage('Choose an active neck style before applying settings.')
+      return
+    }
+    if (!selectedMainCategory || !fitModelOptions.includes(selectedFitModel)) {
+      setApplyMessage('Choose an active fit/model under the selected clothing category.')
+      return
+    }
 
     const settings = {
-      shirtType,
+      mainCategory: selectedMainCategoryLabel || DEFAULT_MAIN_CATEGORY,
+      fitModel: selectedFitModel,
+      shirtType: selectedNeckStyle,
       category,
       price: Number(price),
       keywords,
@@ -250,6 +278,8 @@ export default function BulkProductUploader({
       title: item.title.trim(),
       category: settings.category,
       audience: 'Male',
+      main_category: settings.mainCategory || DEFAULT_MAIN_CATEGORY,
+      fit_model: settings.fitModel || null,
       age_group: 'Adults (20+ yrs)',
       shirt_type: settings.shirtType,
       price: settings.price,
@@ -395,9 +425,35 @@ export default function BulkProductUploader({
             <p className="mt-1 text-xs text-gray-600">These existing catalog settings will be applied to every selected image.</p>
           </div>
 
-          <label className="block text-xs font-semibold text-gray-700">Product category / style
-            <select value={shirtType} onChange={(event) => { setShirtType(event.target.value); setSettingsApplied(false) }} className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm">
-              {shirtTypeOptions.map((option) => <option key={option}>{option}</option>)}
+          <label className="block text-xs font-semibold text-gray-700">Main category
+            <select
+              value={selectedMainCategoryLabel}
+              onChange={(event) => {
+                const nextMainCategory = event.target.value
+                const nextMain = activeMainCategories.find((item) => item.label === nextMainCategory)
+                const nextFitModels = nextMain ? getActiveFitModels(categories, nextMain.id) : []
+                setMainCategory(nextMainCategory)
+                setFitModel(nextFitModels[0]?.label || '')
+                setSettingsApplied(false)
+              }}
+              className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm"
+            >
+              {activeMainCategories.map((option) => <option key={option.id} value={option.label}>{option.label}</option>)}
+              {!activeMainCategories.length && <option value={DEFAULT_MAIN_CATEGORY}>{DEFAULT_MAIN_CATEGORY}</option>}
+            </select>
+          </label>
+
+          <label className="block text-xs font-semibold text-gray-700">Fit / Model
+            <select value={selectedFitModel} required onChange={(event) => { setFitModel(event.target.value); setSettingsApplied(false) }} className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm">
+              {!selectedFitModel && <option value="">Select a fit/model</option>}
+              {fitModelOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+          </label>
+
+          <label className="block text-xs font-semibold text-gray-700">Neck Style
+            <select value={selectedNeckStyle} required onChange={(event) => { setShirtType(event.target.value); setSettingsApplied(false) }} className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm">
+              <option value="">Select a neck style</option>
+              {neckStyleOptions.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
 

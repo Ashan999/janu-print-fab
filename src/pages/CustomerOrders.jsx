@@ -1,106 +1,93 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Package, ExternalLink, Shirt, Printer, RotateCcw, Ban, Truck } from 'lucide-react'
 import { openPrivateFile, supabase } from '../lib/supabase'
 import { useLang } from '../i18n/LanguageContext'
 import { useToast } from '../components/ToastContext'
 import SmartImage from '../components/SmartImage'
+import OrderTrackingTimeline from '../components/OrderTrackingTimeline'
 import { formatPrice, SHOP } from '../config'
 import { useCart } from '../context/CartContext'
 import { getPricingRules, calculateProductPrice } from '../lib/pricing'
 import { getOrderItemDisplayTitle, getOrderItemPrintLocations, getOrderItemPrintRequirements } from '../lib/orderPrintDetails'
 
-const ORDER_STATUSES = [
-  'Pending Verification',
-  'Payment Verified',
-  'Printing',
-  'Shipped',
-  'Completed',
-]
-
-function StatusStepper({ status, t, tl }) {
-  const normalizedStatus = String(status || '').toLowerCase()
-  const statusAliases = {
-    pending: 'Pending Verification',
-    'pending verification': 'Pending Verification',
-    'payment verified': 'Payment Verified',
-    printing: 'Printing',
-    shipped: 'Shipped',
-    completed: 'Completed',
-  }
-  const index = ORDER_STATUSES.indexOf(statusAliases[normalizedStatus] || status)
-  const activeIndex = index < 0 ? 0 : index
-  const percentage = (activeIndex / (ORDER_STATUSES.length - 1)) * 100
-
-  return (
-    <div aria-label={`${t('orders.status')}: ${tl('status', status)}`}>
-      <p className="mb-2 text-sm font-semibold text-gray-800 md:hidden">{tl('status', status)}</p>
-      <div className="h-1.5 overflow-hidden rounded-full bg-gray-200 md:hidden">
-        <div className="h-full rounded-full bg-indigo-600" style={{ width: `${percentage}%` }} />
-      </div>
-      <ol className="hidden items-start md:flex">
-        {ORDER_STATUSES.map((step, stepIndex) => (
-          <li key={step} className="relative flex-1 text-center">
-            {stepIndex > 0 && (
-              <span className={`absolute left-0 right-1/2 top-3 h-0.5 ${stepIndex <= activeIndex ? 'bg-indigo-600' : 'bg-gray-200'}`} />
-            )}
-            {stepIndex < ORDER_STATUSES.length - 1 && (
-              <span className={`absolute left-1/2 right-0 top-3 h-0.5 ${stepIndex < activeIndex ? 'bg-indigo-600' : 'bg-gray-200'}`} />
-            )}
-            <span className={`relative mx-auto flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
-              stepIndex <= activeIndex ? 'bg-indigo-600 text-white' : 'bg-gray-200 text-gray-700'
-            }`}>
-              {stepIndex < activeIndex ? '✓' : stepIndex + 1}
-            </span>
-            <span className={`mt-2 block px-1 text-xs ${stepIndex === activeIndex ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>
-              {tl('status', step)}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
-}
-
 export default function CustomerOrders({ user, onOpenAuth, onGoToGallery }) {
-  const [orders, setOrders] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [orderData, setOrderData] = useState({ userId: null, orders: [] })
+  const [loadedForUserId, setLoadedForUserId] = useState(null)
   const { t, tl, tError, lang } = useLang()
   const toast = useToast()
   const { addToCart, setIsCartOpen } = useCart()
   const [cancellingId, setCancellingId] = useState(null)
+  const userId = user?.id
+  const fetchSequence = useRef(0)
 
   useEffect(() => {
+    if (!userId) {
+      fetchSequence.current += 1
+      return undefined
+    }
+
     let active = true
-    const fetchMyOrders = async () => {
-      if (!user) {
-        setOrders([])
-        setLoading(false)
-        return
-      }
-      setLoading(true)
+    const fetchMyOrders = async ({ notifyError = false } = {}) => {
+      const requestSequence = ++fetchSequence.current
       let { data, error } = await supabase
         .from('orders')
         .select('*, order_items (*)')
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .order('created_at', { ascending: false })
       if (error && String(error.message || '').toLowerCase().includes('user_id')) {
         const fallback = await supabase
           .from('orders')
           .select('*, order_items (*)')
-          .eq('customer_id', user.id)
+          .eq('customer_id', userId)
           .order('created_at', { ascending: false })
         data = fallback.data
         error = fallback.error
       }
-      if (!active) return
-      if (error) toast({ message: tError(error), type: 'error' })
-      else setOrders(data || [])
-      setLoading(false)
+
+      if (!active || requestSequence !== fetchSequence.current) return
+      setLoadedForUserId(userId)
+      if (error) {
+        if (notifyError) toast({ message: tError(error), type: 'error' })
+        else console.error('Could not refresh customer orders:', error)
+      } else {
+        setOrderData({ userId, orders: data || [] })
+      }
     }
 
-    void fetchMyOrders()
-    return () => { active = false }
-  }, [user, toast, tError])
+    void fetchMyOrders({ notifyError: true })
+    const refreshVisibleOrders = () => {
+      if (!document.hidden) void fetchMyOrders()
+    }
+    const refreshTimer = window.setInterval(refreshVisibleOrders, 30_000)
+    document.addEventListener('visibilitychange', refreshVisibleOrders)
+
+    const orderChannel = supabase
+      .channel(`customer-orders:${userId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'orders',
+        filter: `user_id=eq.${userId}`,
+      }, () => {
+        void fetchMyOrders()
+      })
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn('Order Realtime is unavailable; periodic refresh remains active.', status)
+        }
+      })
+
+    return () => {
+      active = false
+      fetchSequence.current += 1
+      window.clearInterval(refreshTimer)
+      document.removeEventListener('visibilitychange', refreshVisibleOrders)
+      void supabase.removeChannel(orderChannel)
+    }
+  }, [userId, tError, toast])
+
+  const loading = Boolean(userId && loadedForUserId !== userId)
+  const orders = orderData.userId === userId ? orderData.orders : []
 
   const viewPrivateFile = async (bucket, path) => {
     await openPrivateFile(bucket, path, () => toast({ message: t('err.generic'), type: 'error' }))
@@ -111,9 +98,14 @@ export default function CustomerOrders({ user, onOpenAuth, onGoToGallery }) {
     const { error } = await supabase.rpc('jpf_customer_cancel_order', { p_order_id: order.id })
     if (error) toast({ message: error.message, type: 'error' })
     else {
-      setOrders((current) => current.map((item) => item.id === order.id
-        ? { ...item, status: 'Cancelled', shipping_status: 'cancelled' }
-        : item))
+      setOrderData((current) => current.userId !== userId
+        ? current
+        : {
+          ...current,
+          orders: current.orders.map((item) => item.id === order.id
+            ? { ...item, status: 'Cancelled', shipping_status: 'cancelled' }
+            : item),
+        })
       toast({ message: 'Your order was cancelled.', type: 'success' })
     }
     setCancellingId(null)
@@ -239,6 +231,13 @@ export default function CustomerOrders({ user, onOpenAuth, onGoToGallery }) {
           {orders.map((order) => {
             const slipPath = order.payment_slip_path || order.payment_slip_url || order.payment_receipt_url
             const normalizedStatus = String(order.status || '').toLowerCase()
+            const paymentStatus = String(order.payment_status || 'pending').trim().toLowerCase()
+            const paymentStatusKey = paymentStatus.replaceAll(' ', '_')
+            const paymentStatusTranslationKey = `orders.payment.${paymentStatusKey}`
+            const translatedPaymentStatus = t(paymentStatusTranslationKey)
+            const paymentStatusLabel = translatedPaymentStatus === paymentStatusTranslationKey
+              ? paymentStatus.replaceAll('_', ' ')
+              : translatedPaymentStatus
             const canCancel = !['printing', 'shipped', 'completed', 'cancelled', 'canceled'].includes(normalizedStatus)
             const whatsappText = `Hello Janu Print FAB, I need help with order #${String(order.id).slice(0, 8).toUpperCase()}.`
             return (
@@ -259,12 +258,20 @@ export default function CustomerOrders({ user, onOpenAuth, onGoToGallery }) {
                   </div>
                 </header>
 
-                {normalizedStatus.includes('cancel') ? <p className="rounded-lg bg-gray-100 px-3 py-2 text-sm font-semibold text-gray-700">Order cancelled</p> : <StatusStepper status={order.status || 'Pending Verification'} t={t} tl={tl} />}
+                <OrderTrackingTimeline status={order.status || 'Pending Verification'} t={t} />
                 <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-full bg-amber-50 px-3 py-1.5 font-semibold text-amber-900">Payment: {String(order.payment_status || 'pending').replaceAll('_', ' ')}</span>
+                  <span className="rounded-full bg-amber-50 px-3 py-1.5 font-semibold text-amber-900">{t('orders.paymentStatus')}: {paymentStatusLabel}</span>
                   <span className="rounded-full bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-900">{t('orders.paymentMethod')}: {t(`payment.${order.payment_method || 'bank_transfer'}`)}</span>
                   <span className="rounded-full bg-blue-50 px-3 py-1.5 font-semibold text-blue-900">Delivery: {String(order.shipping_status || order.status || 'not_ready').replaceAll('_', ' ')}</span>
                 </div>
+                {paymentStatus === 'rejected' && (
+                  <aside role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950">
+                    <p className="font-semibold">{t('orders.receiptRejectedTitle')}</p>
+                    {order.admin_notes
+                      ? <p className="mt-1 break-words">{t('orders.receiptRejectedReason')}: {order.admin_notes}</p>
+                      : <p className="mt-1">{t('orders.receiptRejectedNoReason')}</p>}
+                  </aside>
+                )}
 
                 <section className="space-y-2">
                   <h2 className="text-sm font-semibold text-gray-800">{t('orders.items')}</h2>

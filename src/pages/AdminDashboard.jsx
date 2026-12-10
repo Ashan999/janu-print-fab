@@ -4,10 +4,17 @@ import { uploadCatalogImage, saveImageAssetRecord } from '../lib/imageAssetStora
 import { validateCatalogImage } from '../lib/imageProcessing'
 import ProductOriginalBackups from '../components/admin/ProductOriginalBackups'
 import BulkProductUploader from '../components/admin/BulkProductUploader'
+import AdminVisualCategoryManager from '../components/categories/AdminVisualCategoryManager'
 import PricingManager from './PricingManager'
 import KeywordEditor from '../components/KeywordEditor'
 import { normalizeKeywords } from '../lib/productKeywords'
 import { getOrderItemDisplayTitle, getOrderItemPrintRequirements } from '../lib/orderPrintDetails'
+import {
+  DEFAULT_MAIN_CATEGORY,
+  getActiveFitModels,
+  getActiveMainCategories,
+  getActiveNeckStyles,
+} from '../lib/visualCategoryRules'
 import { SHOP } from '../config'
 import {
   Plus,
@@ -302,8 +309,6 @@ export default function AdminDashboard({
   const [colorDraftHex, setColorDraftHex] = useState('#111111')
   const [editingColorId, setEditingColorId] = useState(null)
   const [colorSaving, setColorSaving] = useState(false)
-  const [garmentCategoryDraft, setGarmentCategoryDraft] = useState('')
-  const [garmentCategorySaving, setGarmentCategorySaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [selectedOrderDetails, setSelectedOrderDetails] = useState(null)
   const [printOrder, setPrintOrder] = useState(null)
@@ -325,8 +330,10 @@ export default function AdminDashboard({
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState('Graphic')
   const [audience, setAudience] = useState('Male')
+  const [mainCategory, setMainCategory] = useState(DEFAULT_MAIN_CATEGORY)
+  const [fitModel, setFitModel] = useState('')
   const [shirtType, setShirtType] =
-    useState('Crew neck')
+    useState('')
   const [price, setPrice] = useState('')
   const [keywords, setKeywords] = useState([])
   const [isProductActive, setIsProductActive] = useState(true)
@@ -551,7 +558,7 @@ export default function AdminDashboard({
       setVariantStockError('')
     }
 
-    const { data: catData } =
+    const { data: catData, error: catError } =
       await supabase
         .from('category_settings')
         .select('*')
@@ -559,23 +566,31 @@ export default function AdminDashboard({
           ascending: true,
         })
 
-    if (catData && catData.length > 0) {
+    if (catError) {
+      console.error('Could not load category settings:', catError)
+    } else if (catData) {
       setCategories(catData)
 
       const firstAud = catData.find(
         (c) => c.group_type === 'audience'
       )
 
-      const firstType = catData.find(
-        (c) => c.group_type === 'shirt_type'
-      )
-
       if (firstAud) {
         setAudience(firstAud.label)
       }
 
-      if (firstType) {
-        setShirtType(firstType.label)
+      const activeMains = getActiveMainCategories(catData)
+      const selectedMain = activeMains.find((item) => item.label === mainCategory)
+        || activeMains.find((item) => item.label === DEFAULT_MAIN_CATEGORY)
+        || activeMains[0]
+      if (!editingProduct && selectedMain) {
+        setMainCategory(selectedMain.label)
+        const fitModels = getActiveFitModels(catData, selectedMain.id)
+        if (!fitModels.some((item) => item.label === fitModel)) setFitModel(fitModels[0]?.label || '')
+        const neckStyles = getActiveNeckStyles(catData)
+        if (!neckStyles.some((item) => item.label === shirtType)) {
+          setShirtType(neckStyles[0]?.label || '')
+        }
       }
     }
 
@@ -740,38 +755,6 @@ export default function AdminDashboard({
         fetchAllData()
       }
     }
-
-  const createProductCategoryOption = async (rawLabel) => {
-    const label = rawLabel.trim()
-    if (!label) return
-    const currentCategories = categories.filter((item) => item.group_type === 'shirt_type')
-    if ([...GARMENT_CATEGORIES, ...currentCategories.map((item) => item.label)].some((item) => item.toLocaleLowerCase() === label.toLocaleLowerCase())) {
-      alert('That product category already exists.')
-      return
-    }
-
-    setGarmentCategorySaving(true)
-    const sortOrder = currentCategories.length ? Math.max(...currentCategories.map((item) => Number(item.sort_order) || 0)) + 1 : 0
-    const { data, error } = await supabase
-      .from('category_settings')
-      .insert({ group_type: 'shirt_type', label, is_active: true, sort_order: sortOrder })
-      .select('*')
-      .single()
-    setGarmentCategorySaving(false)
-    if (error) {
-      alert(`Could not add product category: ${error.message}`)
-      return
-    }
-    setCategories((current) => [...current, data])
-    setShirtType(label)
-    setStockCategory(label)
-    setGarmentCategoryDraft('')
-  }
-
-  const handleAddProductCategory = async (event) => {
-    event.preventDefault()
-    await createProductCategoryOption(garmentCategoryDraft)
-  }
 
   const resetColorEditor = () => {
     setEditingColorId(null)
@@ -967,9 +950,15 @@ export default function AdminDashboard({
     setEditingProduct(null)
     setTitle('')
     setCategory('Graphic')
-    setShirtType(DEFAULT_SHIRT_TYPES[0])
     setAudience('Male')
-    setShirtType('Crew neck')
+    const defaultMain = getActiveMainCategories(categories).find((item) => item.label === DEFAULT_MAIN_CATEGORY)
+    setMainCategory(defaultMain?.label || DEFAULT_MAIN_CATEGORY)
+    setFitModel(defaultMain ? getActiveFitModels(categories, defaultMain.id)[0]?.label || '' : '')
+    setShirtType(
+      getActiveNeckStyles(categories).find((item) => item.label === 'Crew neck')?.label
+      || getActiveNeckStyles(categories)[0]?.label
+      || ''
+    )
     setPrice('')
     setKeywords([])
     setIsProductActive(true)
@@ -993,6 +982,8 @@ export default function AdminDashboard({
     setTitle(product.title || '')
     setCategory(product.category || 'Graphic')
     setAudience(product.audience || 'Male')
+    setMainCategory(product.main_category || DEFAULT_MAIN_CATEGORY)
+    setFitModel(product.fit_model || '')
     setShirtType(product.shirt_type || product.garment_category || 'Crew neck')
     setPrice(product.price ?? '')
     setKeywords(Array.isArray(product.keywords) ? product.keywords : [])
@@ -1039,6 +1030,13 @@ export default function AdminDashboard({
   const handleAddProduct = async (event) => {
     event.preventDefault()
     if (productUploadMode === 'bulk') return
+    const fitModelIsActive = fitModelOptions.includes(fitModel)
+    const keepExistingFitModel = Boolean(editingProduct && fitModel && fitModel === editingProduct.fit_model)
+    if (!mainCategoryOptions.some((item) => item.label === mainCategory) ||
+      (!fitModelIsActive && !keepExistingFitModel) ||
+      (!editingProduct && !neckStyleOptions.includes(shirtType))) {
+      return alert('Choose an active clothing category, fit/model, and neck style before saving the product.')
+    }
     if (!title.trim() || price === '' || Number(price) < 0 || (!editingProduct && !imageFile)) {
       return alert('Enter a title, a valid non-negative price, and a main product photo.')
     }
@@ -1080,6 +1078,8 @@ export default function AdminDashboard({
         title: title.trim(),
         category,
         audience,
+        main_category: mainCategory || DEFAULT_MAIN_CATEGORY,
+        fit_model: fitModel || null,
         age_group: editingProduct?.age_group || 'Adults (20+ yrs)',
         shirt_type: shirtType,
         price: Number(price),
@@ -1386,18 +1386,27 @@ export default function AdminDashboard({
         'audience'
     )
 
-  const shirtTypeItems =
-    categories.filter(
-      (c) =>
-        c.group_type ===
-        'shirt_type'
-    )
+  const shirtTypeItems = getActiveNeckStyles(categories)
 
   const shirtTypeOptions = [...new Set([
     ...(shirtTypeItems.length ? shirtTypeItems.map((item) => item.label) : GARMENT_CATEGORIES),
     shirtType,
     stockCategory,
   ].filter(Boolean))]
+  const mainCategoryOptions = getActiveMainCategories(categories)
+  const selectedMainCategoryRow = categories.find((item) =>
+    item.group_type === 'main_category' && item.label === mainCategory
+  )
+  const fitModelOptions = selectedMainCategoryRow
+    ? getActiveFitModels(categories, selectedMainCategoryRow.id).map((item) => item.label)
+    : []
+  const neckStyleOptions = getActiveNeckStyles(categories).map((item) => item.label)
+
+  const handleMainCategoryChange = (nextMainCategory) => {
+    setMainCategory(nextMainCategory)
+    const nextMainRow = mainCategoryOptions.find((item) => item.label === nextMainCategory)
+    setFitModel(nextMainRow ? getActiveFitModels(categories, nextMainRow.id)[0]?.label || '' : '')
+  }
 
   const analytics =
     getOrderAnalytics(
@@ -2193,70 +2202,8 @@ export default function AdminDashboard({
             </div>
           </div>
 
-          {/* Product categories and styles */}
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-
-            <h2 className="font-bold text-gray-900 mb-1">
-              Product Categories & Styles
-            </h2>
-
-            <p className="text-xs text-gray-500 mb-4">
-              Add options such as T-shirt, Crew neck, Polo, Frock, or Girls' high neck top. They appear in product entry, stock management, and customer filters.
-            </p>
-
-            <form onSubmit={handleAddProductCategory} className="mb-3 flex gap-2">
-              <input required maxLength={60} value={garmentCategoryDraft} onChange={(event) => setGarmentCategoryDraft(event.target.value)} placeholder="New product category or style" className="min-h-10 min-w-0 flex-1 rounded-lg border border-gray-300 px-3 text-sm" />
-              <button type="submit" disabled={garmentCategorySaving} className="min-h-10 rounded-lg bg-indigo-700 px-4 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50">{garmentCategorySaving ? 'Adding…' : 'Add option'}</button>
-            </form>
-
-            <div className="space-y-2.5">
-
-              {shirtTypeItems.map(
-                (item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between p-3 rounded-xl border border-gray-100 bg-gray-50"
-                  >
-                    <div>
-
-                      <span className="font-semibold text-sm text-gray-900">
-                        {item.label}
-                      </span>
-
-                      <span
-                        className={`ml-2.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                          item.is_active
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-red-100 text-red-600'
-                        }`}
-                      >
-                        {item.is_active
-                          ? 'Available (ON)'
-                          : 'Unavailable (OFF)'}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleToggleCategorySetting(
-                          item
-                        )
-                      }
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                        item.is_active
-                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                          : 'bg-gray-300 text-gray-700 hover:bg-gray-400'
-                      }`}
-                    >
-                      {item.is_active
-                        ? 'ON'
-                        : 'OFF'}
-                    </button>
-                  </div>
-                )
-              )}
-            </div>
+          <div className="md:col-span-2">
+            <AdminVisualCategoryManager onChanged={() => void fetchAllData()} />
           </div>
 
           <section className="md:col-span-2 rounded-2xl border border-gray-200 bg-white p-5">
@@ -2495,44 +2442,55 @@ export default function AdminDashboard({
               />
             </div>
 
-            <div>
-              <div>
-                <label className="text-xs font-medium text-gray-700">
-                  Product category / style
-                </label>
+            <label className="block text-xs font-medium text-gray-700">
+              Main Category
+              <select
+                required
+                value={mainCategory}
+                onChange={(event) => handleMainCategoryChange(event.target.value)}
+                className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm"
+              >
+                {mainCategoryOptions.map((item) => <option key={item.id} value={item.label}>{item.label}</option>)}
+                {editingProduct && !mainCategoryOptions.some((item) => item.label === mainCategory) && (
+                  <option value={mainCategory}>{mainCategory}</option>
+                )}
+              </select>
+            </label>
 
-                <select
-                  value={shirtType}
-                  onChange={(e) =>
-                    setShirtType(
-                      e.target.value
-                    )
-                  }
-                  className="w-full mt-1 border rounded-xl px-3 py-2 text-sm bg-white"
-                >
-                  {shirtTypeOptions.map((item) => <option key={item} value={item}>{item}</option>)}
-                </select>
-                <div className="mt-2 flex gap-2">
-                  <input
-                    maxLength={60}
-                    value={garmentCategoryDraft}
-                    onChange={(event) => setGarmentCategoryDraft(event.target.value)}
-                    placeholder="Add a new category/style"
-                    aria-label="New product category or style"
-                    className="min-h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-xs"
-                  />
-                  <button
-                    type="button"
-                    disabled={garmentCategorySaving || !garmentCategoryDraft.trim()}
-                    onClick={() => void createProductCategoryOption(garmentCategoryDraft)}
-                    className="min-h-10 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-800 disabled:opacity-50"
-                  >
-                    {garmentCategorySaving ? 'Adding…' : 'Add option'}
-                  </button>
-                </div>
-                <p className="mt-1 text-[11px] text-gray-500">New options also appear in customer filters and shared stock.</p>
-              </div>
-            </div>
+            <label className="block text-xs font-medium text-gray-700">
+              Fit / Model
+              <select
+                required
+                value={fitModel}
+                onChange={(event) => setFitModel(event.target.value)}
+                className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm"
+              >
+                <option value="">{editingProduct ? 'Unassigned legacy fit/model' : 'Select a fit/model'}</option>
+                {fitModel && !fitModelOptions.includes(fitModel) && editingProduct && (
+                  <option value={fitModel}>{fitModel}</option>
+                )}
+                {fitModelOptions.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+              {!fitModelOptions.length && (
+                <span className="mt-1 block text-[11px] text-amber-700">Add an active fit/model under this clothing category in Category Settings.</span>
+              )}
+            </label>
+
+            <label className="block text-xs font-medium text-gray-700">
+              Neck Style
+              <select
+                required
+                value={editingProduct && shirtType && !neckStyleOptions.includes(shirtType) ? shirtType : neckStyleOptions.includes(shirtType) ? shirtType : ''}
+                onChange={(event) => setShirtType(event.target.value)}
+                className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm"
+              >
+                <option value="">{editingProduct ? t('admin.unassignedLegacyNeckStyle') : t('admin.selectNeckStyle')}</option>
+                {editingProduct && shirtType && !neckStyleOptions.includes(shirtType) && (
+                  <option value={shirtType}>{shirtType}</option>
+                )}
+                {neckStyleOptions.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
 
             <label className="block text-xs font-medium text-gray-700">
               Base Price (LKR)
@@ -2722,6 +2680,9 @@ export default function AdminDashboard({
               <BulkProductUploader
               supabase={supabase}
               shirtTypeOptions={shirtTypeOptions}
+              neckStyleOptions={neckStyleOptions}
+              categories={categories}
+              mainCategoryOptions={mainCategoryOptions}
               keywordSuggestions={normalizeKeywords(products.flatMap((product) => product.keywords || []))}
               onComplete={() => void fetchAllData()}
               onBusyChange={setBulkUploadRunning}
