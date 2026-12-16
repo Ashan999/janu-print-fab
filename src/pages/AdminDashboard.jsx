@@ -485,6 +485,70 @@ export default function AdminDashboard({
   const fetchAllData = async () => {
     setLoading(true)
 
+    try {
+      const {
+        data: prodData,
+        error: prodError,
+      } = await supabase
+        .from('products')
+        .select('*')
+        .order('created_at', {
+          ascending: false,
+        })
+
+      if (prodError) {
+        alert(
+          'Failed to load products: ' +
+            prodError.message
+        )
+      } else if (prodData) {
+        setProducts(prodData)
+      }
+
+      const { data: catData, error: catError } =
+        await supabase
+          .from('category_settings')
+          .select('*')
+          .order('sort_order', {
+            ascending: true,
+          })
+
+      if (catError) {
+        console.error('Could not load category settings:', catError)
+        alert(`Could not load Gallery Products categories: ${catError.message}`)
+      } else if (catData) {
+        setCategories(catData)
+
+        const firstAud = catData.find(
+          (c) => c.group_type === 'audience'
+        )
+
+        if (firstAud) {
+          setAudience(firstAud.label)
+        }
+
+        const activeMains = getActiveMainCategories(catData)
+        const selectedMain = activeMains.find((item) => item.label === mainCategory)
+          || activeMains.find((item) => item.label === DEFAULT_MAIN_CATEGORY)
+          || activeMains[0]
+        if (!editingProduct && selectedMain) {
+          setMainCategory(selectedMain.label)
+          const fitModels = getActiveFitModels(catData, selectedMain.id)
+          if (!fitModels.some((item) => item.label === fitModel)) setFitModel(fitModels[0]?.label || '')
+          const neckStyles = getActiveNeckStyles(catData)
+          if (!neckStyles.some((item) => item.label === shirtType)) {
+            setShirtType(neckStyles[0]?.label || '')
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Could not load Gallery Products data:', error)
+      alert(`Could not load Gallery Products data: ${error.message || String(error)}`)
+      return
+    } finally {
+      setLoading(false)
+    }
+
     const {
       data: ordData,
       error: ordError,
@@ -502,25 +566,6 @@ export default function AdminDashboard({
       )
     } else if (ordData) {
       setOrders(ordData)
-    }
-
-    const {
-      data: prodData,
-      error: prodError,
-    } = await supabase
-      .from('products')
-      .select('*')
-      .order('created_at', {
-        ascending: false,
-      })
-
-    if (prodError) {
-      alert(
-        'Failed to load products: ' +
-          prodError.message
-      )
-    } else if (prodData) {
-      setProducts(prodData)
     }
 
     const { data: printConfigData, error: printConfigError } = await supabase
@@ -557,44 +602,6 @@ export default function AdminDashboard({
       setGarmentStockVariants(garmentStockData || [])
       setVariantStockError('')
     }
-
-    const { data: catData, error: catError } =
-      await supabase
-        .from('category_settings')
-        .select('*')
-        .order('sort_order', {
-          ascending: true,
-        })
-
-    if (catError) {
-      console.error('Could not load category settings:', catError)
-    } else if (catData) {
-      setCategories(catData)
-
-      const firstAud = catData.find(
-        (c) => c.group_type === 'audience'
-      )
-
-      if (firstAud) {
-        setAudience(firstAud.label)
-      }
-
-      const activeMains = getActiveMainCategories(catData)
-      const selectedMain = activeMains.find((item) => item.label === mainCategory)
-        || activeMains.find((item) => item.label === DEFAULT_MAIN_CATEGORY)
-        || activeMains[0]
-      if (!editingProduct && selectedMain) {
-        setMainCategory(selectedMain.label)
-        const fitModels = getActiveFitModels(catData, selectedMain.id)
-        if (!fitModels.some((item) => item.label === fitModel)) setFitModel(fitModels[0]?.label || '')
-        const neckStyles = getActiveNeckStyles(catData)
-        if (!neckStyles.some((item) => item.label === shirtType)) {
-          setShirtType(neckStyles[0]?.label || '')
-        }
-      }
-    }
-
-    setLoading(false)
   }
 
   const toggleFormSize = (size) => {
