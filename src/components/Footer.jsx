@@ -32,6 +32,12 @@ export default function Footer({ activeTab, setActiveTab }) {
               {t(label)}
             </button>
           ))}
+          <a
+            href="/international-shipping.html"
+            className="min-h-8 text-left text-sm text-gray-600 underline-offset-4 hover:text-gray-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+          >
+            {t('footer.shipping')}
+          </a>
         </nav>
       </div>
     </footer>

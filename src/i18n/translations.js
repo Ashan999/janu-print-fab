@@ -1,6 +1,7 @@
 export const translations = {
   en: {
-    'meta.title': 'Janu Print | Fab — Custom T-Shirts',
+    'meta.title': 'Custom T-Shirts & DTF Printing in Sri Lanka | Janu Print Fab',
+    'meta.description': 'Shop custom printed T-shirts in Sri Lanka, with international delivery to eligible destinations. Choose a ready-made design or upload your own artwork.',
     'nav.gallery': 'Gallery', 'nav.custom': 'Custom Design', 'nav.orders': 'My Orders',
     'nav.login': 'Login', 'nav.logout': 'Logout', 'nav.cart': 'Cart', 'nav.language': 'Language',
     'nav.admin': 'Admin Panel', 'nav.openCart': 'Open cart', 'nav.account': 'Account menu',
@@ -182,6 +183,7 @@ export const translations = {
     'footer.navigation': 'Policies and information',
     'footer.privacy': 'Privacy Policy', 'footer.returns': 'Return Policy',
     'footer.payment': 'Payment Policy', 'footer.about': 'About Us', 'footer.contact': 'Contact Us',
+    'footer.shipping': 'International Shipping',
     'info.back': 'Back to shop', 'info.whatsapp': 'Chat with us on WhatsApp',
     'info.lastUpdated': 'Last updated',
     'info.contact.phone': 'Phone / WhatsApp', 'info.contact.email': 'Email',
@@ -193,7 +195,8 @@ export const translations = {
     'info.contact.title': 'Contact Us',
   },
   si: {
-    'meta.title': 'Janu Print | Fab — ඔබේම ටී-ෂර්ට් ඩිසයින්',
+    'meta.title': 'Janu Print | Fab — ශ්‍රී ලංකාවේ Custom T-Shirts',
+    'meta.description': 'ශ්‍රී ලංකාවේ custom print කළ T-shirts මිලදී ගන්න. සුදුසු රටවල් සඳහා international delivery ඇත. Design එකක් තෝරන්න හෝ ඔබේ artwork upload කරන්න.',
     'nav.gallery': 'ඩිසයින් ගැලරිය', 'nav.custom': 'ඔබේම ඩිසයින් එකක්', 'nav.orders': 'මගේ ඇණවුම්',
     'nav.login': 'පිවිසෙන්න', 'nav.logout': 'ඉවත් වන්න', 'nav.cart': 'බෑගය', 'nav.language': 'භාෂාව',
     'nav.admin': 'පරිපාලක පුවරුව', 'nav.openCart': 'බෑගය විවෘත කරන්න', 'nav.account': 'ගිණුම් මෙනුව',
@@ -389,6 +392,7 @@ export const translations = {
     'footer.navigation': 'ප්‍රතිපත්ති සහ තොරතුරු',
     'footer.privacy': 'පෞද්ගලිකත්ව ප්‍රතිපත්තිය', 'footer.returns': 'භාණ්ඩ ආපසු භාරගැනීමේ ප්‍රතිපත්තිය',
     'footer.payment': 'ගෙවීම් ප්‍රතිපත්තිය', 'footer.about': 'අප ගැන', 'footer.contact': 'අපව සම්බන්ධ කරගන්න',
+    'footer.shipping': 'ජාත්‍යන්තර බෙදාහැරීම',
     'info.back': 'සාප්පුවට ආපසු', 'info.whatsapp': 'WhatsApp හරහා අප හා කතා කරන්න',
     'info.lastUpdated': 'අවසන් වරට යාවත්කාලීන කළේ',
     'info.contact.phone': 'දුරකථන / WhatsApp', 'info.contact.email': 'විද්‍යුත් තැපෑල (Email)',

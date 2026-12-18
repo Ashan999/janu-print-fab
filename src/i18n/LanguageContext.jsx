@@ -35,8 +35,24 @@ export function LanguageProvider({ children }) {
   const [lang, setLang] = useState(getInitialLang)
 
   useEffect(() => {
-    document.documentElement.lang = lang
-    document.title = translations[lang]['meta.title']
+    const title = translations[lang]['meta.title']
+    const description = translations[lang]['meta.description']
+    document.documentElement.lang = `${lang}-LK`
+    document.title = title
+
+    const metadata = [
+      ['meta[name="description"]', description],
+      ['meta[property="og:title"]', title],
+      ['meta[property="og:description"]', description],
+      ['meta[property="og:locale"]', lang === 'si' ? 'si_LK' : 'en_LK'],
+      ['meta[name="twitter:title"]', title],
+      ['meta[name="twitter:description"]', description],
+    ]
+    for (const [selector, content] of metadata) {
+      const element = document.querySelector(selector)
+      if (element) element.setAttribute('content', content)
+    }
+
     try {
       localStorage.setItem(STORAGE_KEY, lang)
     } catch {
