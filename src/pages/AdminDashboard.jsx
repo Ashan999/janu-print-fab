@@ -9,6 +9,7 @@ import PricingManager from './PricingManager'
 import KeywordEditor from '../components/KeywordEditor'
 import { normalizeKeywords } from '../lib/productKeywords'
 import { getOrderItemDisplayTitle, getOrderItemPrintRequirements } from '../lib/orderPrintDetails'
+import { useLang } from '../i18n/LanguageContext'
 import {
   DEFAULT_MAIN_CATEGORY,
   getActiveFitModels,
@@ -295,6 +296,7 @@ function AnalyticsBarList({
 export default function AdminDashboard({
   isAdmin = false,
 }) {
+  const { t } = useLang()
   const [tab, setTab] = useState('dashboard')
 
   const [orders, setOrders] = useState([])

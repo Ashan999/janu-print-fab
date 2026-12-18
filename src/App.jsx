@@ -31,12 +31,14 @@ export default function App() {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false)
   const authCheckId = useRef(0)
   const verifiedUserId = useRef(null)
+  const adminLandedUserId = useRef(null)
 
   const updateCurrentUser = useCallback(async (currentUser) => {
     const requestId = ++authCheckId.current
     setUser(currentUser)
     if (!currentUser) {
       verifiedUserId.current = null
+      adminLandedUserId.current = null
       setIsAdmin(false)
       setActiveTab((currentTab) => (currentTab === 'admin' ? 'gallery' : currentTab))
       return
@@ -58,8 +60,12 @@ export default function App() {
 
       const admin = data === true
       setIsAdmin(admin)
-      if (admin) setActiveTab('admin')
-      else setActiveTab((currentTab) => (currentTab === 'admin' ? 'gallery' : currentTab))
+      if (admin) {
+        if (adminLandedUserId.current !== currentUser.id) {
+          adminLandedUserId.current = currentUser.id
+          setActiveTab('admin')
+        }
+      } else setActiveTab((currentTab) => (currentTab === 'admin' ? 'gallery' : currentTab))
     } catch (error) {
       if (requestId !== authCheckId.current) return
       console.error('Could not verify admin status:', error)

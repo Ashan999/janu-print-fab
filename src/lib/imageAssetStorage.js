@@ -6,6 +6,7 @@
  */
 
 import { createWebpVariants, getOriginalExtension, validateCatalogImage } from './imageProcessing'
+import { withTransientRetry } from './uploadRetry'
 
 const PUBLIC_BUCKET = 'gallery-images'
 const PRIVATE_BUCKET = 'print-originals'
@@ -21,6 +22,10 @@ function makeId() {
   bytes[8] = (bytes[8] & 0x3f) | 0x80
   const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+export function createCatalogAssetId() {
+  return makeId()
 }
 
 function safeOriginalName(name) {
@@ -43,22 +48,28 @@ function getPublicUrl(supabase, path) {
 }
 
 async function uploadOne(supabase, bucket, path, body, contentType) {
-  const { data, error } = await supabase.storage.from(bucket).upload(path, body, {
-    cacheControl: '31536000',
-    contentType,
-    upsert: false,
+  return withTransientRetry(async () => {
+    const { data, error } = await supabase.storage.from(bucket).upload(path, body, {
+      cacheControl: '31536000',
+      contentType,
+      upsert: true,
+    })
+    if (error) throw error
+    if (!data?.path) throw new Error(`Upload did not return a storage path for ${path}.`)
+    return data.path
   })
-  if (error) throw error
-  if (!data?.path) throw new Error(`Upload did not return a storage path for ${path}.`)
-  return data.path
 }
 
-export async function uploadCatalogImage(supabase, file, { folder = 'products' } = {}) {
+export async function uploadCatalogImage(supabase, file, { folder = 'products', assetId } = {}) {
   const validationError = validateCatalogImage(file)
   if (validationError) throw new Error(validationError)
+  if (folder !== 'products') throw new Error('Catalog images can only be uploaded to the products folder.')
 
   const variants = await createWebpVariants(file)
-  const id = makeId()
+  const id = assetId || makeId()
+  if (!/^[\da-f]{8}-([\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) {
+    throw new Error('A valid secure asset ID is required for this upload.')
+  }
   const originalExt = getOriginalExtension(file)
   const originalFilename = safeOriginalName(file.name)
   const basePath = `${folder}/${id}`
@@ -109,12 +120,16 @@ export async function uploadCatalogImage(supabase, file, { folder = 'products' }
   }
 }
 
-export async function saveImageAssetRecord(supabase, asset, { productId, role = 'detail', sortOrder = 0 } = {}) {
+export async function saveImageAssetRecord(supabase, asset, { productId, role = 'detail', sortOrder = 0, userId } = {}) {
   if (!asset?.assetId || !productId) throw new Error('Image asset and saved product ID are required.')
 
-  const { data: userResult, error: userError } = await supabase.auth.getUser()
-  if (userError) throw userError
-  if (!userResult?.user?.id) throw new Error('Please sign in again before saving the image backup record.')
+  let createdBy = userId
+  if (!createdBy) {
+    const { data: userResult, error: userError } = await supabase.auth.getUser()
+    if (userError) throw userError
+    createdBy = userResult?.user?.id
+  }
+  if (!createdBy) throw new Error('Please sign in again before saving the image backup record.')
 
   const row = {
     id: asset.assetId,
@@ -135,7 +150,7 @@ export async function saveImageAssetRecord(supabase, asset, { productId, role = 
     height: asset.height,
     original_width: asset.originalWidth,
     original_height: asset.originalHeight,
-    created_by: userResult.user.id,
+    created_by: createdBy,
   }
 
   const { data: existingRecord, error: lookupError } = await supabase
