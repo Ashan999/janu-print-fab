@@ -5,11 +5,11 @@ export const COLOR_HEX = Object.fromEntries(
   DEFAULT_PRODUCT_COLORS.map((color) => [color.name, color.hex_color])
 )
 
-export default function ColorSwatches({ colors, value, onChange, disabled = false }) {
+export default function ColorSwatches({ colors, value, onChange, disabled = false, wrap = true, compact = false }) {
   const { t } = useLang()
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+    <div className={`flex items-center ${compact ? 'gap-0.5 sm:gap-2' : 'gap-1.5 sm:gap-2'} ${wrap ? 'flex-wrap' : 'w-max flex-nowrap'}`}>
       {colors.map((color) => (
         <button
           key={color.name}
@@ -18,7 +18,7 @@ export default function ColorSwatches({ colors, value, onChange, disabled = fals
           onClick={() => onChange(color.name)}
           aria-label={t(`color.${color.name}`) === `color.${color.name}` ? color.name : t(`color.${color.name}`)}
           aria-pressed={value === color.name}
-          className="flex h-8 w-8 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+          className={`flex items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 ${compact ? 'h-7 w-7 sm:h-8 sm:w-8' : 'h-8 w-8'}`}
         >
           <span
             aria-hidden="true"

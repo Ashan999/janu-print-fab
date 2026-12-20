@@ -18,7 +18,7 @@ import {
   matchesSelectedFitModels,
 } from '../lib/visualCategoryRules'
 import {
-  ShoppingCart, Sparkles, Truck, BadgeCheck, MessageCircle, Landmark, Heart,
+  ShoppingCart, Sparkles, ArrowUpRight, Upload, Gift, Truck, BadgeCheck, MessageCircle, Landmark, Heart,
   X, ChevronLeft, ChevronRight, Minus, Plus, Phone, RefreshCw, WifiOff,
 } from 'lucide-react'
 import { getPricingRules, calculateProductPrice } from '../lib/pricing'
@@ -485,8 +485,13 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   ]
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6">
+    <div className="mx-auto max-w-6xl px-3 py-3 sm:px-4 md:py-6">
       <style>{`
+        @keyframes brand-gradient-shift {
+          0%, 100% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+        }
+
         @keyframes pillPop {
           0% {
             transform: scale(0.94);
@@ -523,22 +528,89 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         .animate-card-in {
           animation: cardFadeIn 0.32s ease-out forwards;
         }
+
+        .hero-gradient {
+            background-size: 300% 300%;
+            animation: brand-gradient-shift 10s ease-in-out infinite;
+        }
+
+        .hero-copy-outline {
+            text-shadow: 0 1px 2px rgb(20 83 45 / 75%), 0 0 7px rgb(20 83 45 / 50%);
+        }
+
+          .hero-led-string {
+            position: absolute;
+            z-index: 10;
+            inset: 0 0 auto;
+            height: 18px;
+            pointer-events: none;
+        }
+
+          .hero-led-string::before {
+            position: absolute;
+            top: -8px;
+            right: 0;
+            left: 0;
+            height: 17px;
+            border-bottom: 1px solid rgb(255 249 196 / 65%);
+            border-radius: 0 0 50% 50%;
+            content: '';
+          }
+
+          .hero-led {
+            position: absolute;
+            top: 4px;
+            width: 5px;
+            height: 5px;
+            border: 1px solid rgb(255 255 255 / 90%);
+            border-radius: 50%;
+            background: #fff7b2;
+            box-shadow: 0 0 4px 1px rgb(255 247 178 / 85%), 0 0 9px 2px rgb(250 204 21 / 65%);
+            animation: hero-led-twinkle 2.4s ease-in-out infinite;
+          }
+
+          .hero-led:last-child {
+            transform: translateX(-100%);
+          }
+
+          @keyframes hero-led-twinkle {
+            0%, 100% { opacity: 0.4; }
+            35% {
+              opacity: 1;
+              box-shadow: 0 0 5px 2px rgb(255 247 178 / 100%), 0 0 13px 4px rgb(250 204 21 / 80%);
+            }
+            62% { opacity: 0.58; }
+            82% { opacity: 0.98; }
+          }
       `}</style>
 
-      <section className="relative overflow-hidden bg-gradient-to-r from-gray-900 via-gray-800 to-black text-white rounded-3xl p-5 sm:p-10 mb-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-indigo-500/25 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-amber-500/15 blur-3xl" />
-        <div className="relative max-w-xl">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider bg-white/10 px-3 py-1 rounded-full mb-3">
+      <section className="hero-gradient relative mb-2 flex min-h-[46px] items-center justify-between gap-1 overflow-hidden rounded-xl bg-[linear-gradient(115deg,#064e3b,#166534,#15803d,#ca8a04,#facc15,#166534)] px-2.5 py-1.5 text-white shadow-sm shadow-emerald-950/20 sm:mb-4 sm:rounded-2xl md:min-h-0 md:flex-row md:items-center md:gap-3 md:rounded-2xl md:p-4 lg:p-5">
+          <div className="hero-led-string" aria-hidden="true">
+            {[-0.2, -1.7, -0.8, -2.3, -1.1, -0.4, -2.6, -1.5, -0.6, -2.1, -1.3, -0.1, -2.4, -0.9, -1.9, -0.5, -2.8, -1.2].map((delay, index) => (
+              <span
+                key={index}
+                className="hero-led"
+                style={{ left: `${(index / 17) * 100}%`, animationDelay: `${delay}s` }}
+              />
+            ))}
+          </div>
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 hidden h-64 w-64 rounded-full bg-indigo-300/25 blur-3xl md:block" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -left-10 hidden h-56 w-56 rounded-full bg-blue-300/20 blur-3xl md:block" />
+          <div className="relative z-20 min-w-0 max-w-xl">
+            <span className="mb-2 hidden items-center gap-1.5 rounded-full bg-emerald-950/50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-yellow-200 md:inline-flex">
             <Sparkles className="w-4 h-4" />
             {t('hero.badge')}
           </span>
 
-          <h1 className="text-2xl sm:text-4xl font-bold leading-tight">
+          <h1 className="hero-copy-outline hidden min-w-0 whitespace-normal break-words text-[clamp(1.2rem,2.4vw,1.75rem)] font-bold leading-tight text-white md:block">
             {t('hero.title')}
           </h1>
+          <span className="hero-copy-outline flex items-center gap-1 text-[11px] font-bold leading-tight text-yellow-200 md:hidden">
+            <Gift className="h-3.5 w-3.5 shrink-0 text-yellow-200" aria-hidden="true" />
+            {t('seasonal.banner')}
+          </span>
 
-          <p className="text-gray-200 text-sm sm:text-base mt-2">
+          <p className="hero-copy-outline mt-1.5 hidden text-sm font-medium text-yellow-100 sm:block">
             {t('hero.subtitle')}
           </p>
         </div>
@@ -547,14 +619,18 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
           <button
             type="button"
             onClick={onGoToCustom}
-            className="relative min-h-12 bg-white text-black font-semibold px-6 py-3 rounded-xl text-sm hover:bg-gray-100 active:scale-95 transition shrink-0 shadow-lg focus-visible:ring-2 ring-indigo-400"
+            aria-label={t('hero.cta')}
+            className="relative z-20 flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-yellow-100/60 bg-emerald-950/40 px-2 text-[10px] font-semibold text-white shadow-sm transition hover:bg-emerald-950/60 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-9 sm:px-2.5 sm:text-xs md:h-10 md:min-h-10 md:w-auto md:gap-1 md:rounded-lg md:border-0 md:bg-white md:px-4 md:py-2 md:text-xs md:text-emerald-950 md:shadow-lg md:hover:bg-yellow-50"
           >
-            {t('hero.cta')} →
+            <Upload className="h-3.5 w-3.5 shrink-0 md:hidden" aria-hidden="true" />
+            <span className="whitespace-nowrap md:hidden">{t('seasonal.upload')}</span>
+            <ArrowUpRight className="hidden h-4 w-4 md:block" aria-hidden="true" />
+            <span className="hidden md:inline">{t('hero.cta')} →</span>
           </button>
         )}
       </section>
 
-      <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto pb-2">
+      <div className="no-scrollbar mb-3 hidden gap-2 overflow-x-auto pb-2 md:flex">
         {trustItems.map(([Icon, key]) => (
           <div
             key={key}
@@ -566,7 +642,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         ))}
       </div>
 
-      <div className="mb-5 space-y-3 rounded-2xl border border-gray-200 bg-white p-3 sm:p-4">
+      <div className="mb-3 sm:mb-5 sm:space-y-3 sm:rounded-2xl sm:border sm:border-gray-200 sm:bg-white sm:p-3 md:p-4">
         {!loading && (
           <CustomerVisualCategoryFilter
             categories={categories}
@@ -597,17 +673,12 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
               setSearchTerm(value)
               setVisibleCount(PAGE_SIZE)
             }}
+            countLabel={t('filter.count', { count: filtered.length })}
             t={t}
           />
         )}
         {loading && (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" aria-hidden="true">
-            {[1, 2, 3, 4].map((item) => <span key={item} className="h-20 animate-pulse rounded-2xl bg-gray-100" />)}
-          </div>
-        )}
-        {!loading && (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <p className="text-xs text-gray-600">{t('filter.count', { count: filtered.length })}</p>
+          <div className="h-10 w-24 animate-pulse rounded-xl bg-gray-100" aria-hidden="true">
           </div>
         )}
       </div>
@@ -687,7 +758,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {shownProducts.map((product, productIndex) => {
               const productCategory = product.shirt_type || product.garment_category || 'Crew neck'
               const productGsm = Number(product.gsm) || 0
@@ -755,18 +826,18 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
               return (
                 <article
                   key={product.id}
-                  className="animate-card-in bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition duration-300 flex flex-col"
+                  className="holiday-product-card animate-card-in flex min-w-0 flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm transition duration-300 hover:shadow-lg hover:-translate-y-0.5 sm:rounded-2xl sm:border-gray-200"
                 >
-                  <div className="aspect-[4/3] bg-gray-100 relative overflow-hidden sm:aspect-square">
+                  <div className="holiday-product-art relative aspect-square overflow-hidden bg-white sm:bg-gray-50">
                     <button type="button" onClick={() => setImageViewer({ items: productImages, index: 0 })} aria-label={`View images for ${product.title}`} className="group h-full w-full cursor-zoom-in">
-                      <SmartImage src={product.image_url} alt={product.title} priority={productIndex < 3} className="h-full w-full" imgClassName="group-hover:scale-105" />
+                      <SmartImage src={product.image_url} alt={product.title} priority={productIndex < 3} fit="contain" className="h-full w-full bg-white" imgClassName="md:object-cover group-hover:scale-[1.02]" />
                     </button>
 
-                    {!isAdmin && <button type="button" onClick={() => void toggleWishlist(product)} aria-label={wishlistIds.includes(String(product.id)) ? `Remove ${product.title} from favorites` : `Add ${product.title} to favorites`} aria-pressed={wishlistIds.includes(String(product.id))} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:right-3 sm:top-3 sm:h-10 sm:w-10">
+                    {!isAdmin && <button type="button" onClick={() => void toggleWishlist(product)} aria-label={wishlistIds.includes(String(product.id)) ? `Remove ${product.title} from favorites` : `Add ${product.title} to favorites`} aria-pressed={wishlistIds.includes(String(product.id))} className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:right-3 sm:top-3 sm:h-10 sm:w-10">
                       <Heart className={`h-4 w-4 sm:h-5 sm:w-5 ${wishlistIds.includes(String(product.id)) ? 'fill-rose-600 text-rose-600' : ''}`} />
                     </button>}
 
-                    <div className="absolute left-2 right-12 top-2 flex flex-wrap gap-1 sm:left-3 sm:right-auto sm:top-3 sm:gap-1.5">
+                    <div className="absolute left-2 right-12 top-2 hidden flex-wrap gap-1 sm:left-3 sm:right-auto sm:top-3 sm:flex sm:gap-1.5">
                       <span className="rounded-full bg-black/80 px-1.5 py-0.5 text-[9px] font-medium text-white backdrop-blur sm:px-2.5 sm:py-1 sm:text-xs">
                         {tl('shirt', product.shirt_type || product.garment_category || 'Crew neck')}
                       </span>
@@ -779,51 +850,55 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
                   </div>
 
-                  <div className="flex flex-1 flex-col justify-between space-y-3 p-2 sm:space-y-4 sm:p-4">
+                  <div className="flex flex-1 flex-col justify-between space-y-2 p-2 sm:space-y-4 sm:p-4">
                     <div>
-                      <div className="flex flex-col items-start justify-between gap-1 sm:flex-row sm:gap-3">
-                        <h3 className="break-words text-sm font-semibold text-gray-900 sm:text-base">
+                      <div className="flex min-w-0 flex-col items-start justify-between gap-0.5 sm:flex-row sm:gap-3">
+                        <h3 className="line-clamp-2 min-w-0 break-words text-xs font-semibold leading-snug text-gray-900 sm:text-base">
                           {product.title}
                         </h3>
 
-                        <span className="whitespace-nowrap text-base font-bold text-gray-900 sm:text-lg">
+                        <span className="whitespace-nowrap text-sm font-bold text-red-700 sm:text-lg">
                           {priceAvailable ? formatPrice(displayPrice) : t('product.priceOnRequest')}
                         </span>
                       </div>
 
-                      {product.gsm && <p className="mt-1 text-[11px] font-medium text-gray-500">Fabric weight: {product.gsm} GSM</p>}
+                      {product.gsm && <p className="mt-1 hidden text-[11px] font-medium text-gray-500 sm:block">Fabric weight: {product.gsm} GSM</p>}
 
                       {calculatedPrice.source === 'pricing_rule' && (
-                        <p className="mt-1 text-[11px] text-emerald-600 font-medium">
+                        <p className="mt-1 hidden text-[11px] font-medium text-emerald-600 sm:block">
                           Central pricing
                         </p>
                       )}
 
-                      <div className="mt-3 sm:mt-4">
-                        <div className="mb-2 flex items-center gap-2 text-xs text-gray-700 sm:text-sm">
+                      <div className="mt-1.5 sm:mt-4">
+                        <div className="mb-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-gray-700 sm:mb-2 sm:gap-2 sm:text-sm">
                           <span>{t('product.color')}</span>
 
-                          <span className="font-semibold">
+                          <span className="truncate font-semibold">
                             {tl('color', selection.color)}
                           </span>
                         </div>
 
-                        <ColorSwatches
-                          colors={productColors.map((color) => ({
-                            ...color,
-                          }))}
-                          value={selection.color}
-                          onChange={(color) =>
-                            handleSelect(product.id, 'color', color)
-                          }
-                        />
+                        <div className="no-scrollbar -mx-1 overflow-x-auto px-1">
+                          <ColorSwatches
+                            colors={productColors.map((color) => ({
+                              ...color,
+                            }))}
+                            value={selection.color}
+                            onChange={(color) =>
+                              handleSelect(product.id, 'color', color)
+                            }
+                            wrap={false}
+                            compact
+                          />
+                        </div>
                         {hasConfiguredStock && selectedColor && selectedColor.quantity <= selectedColor.low_stock_threshold && selectedColor.quantity > 0 && (
                           <p className="mt-1 text-[11px] font-medium text-amber-700">Low stock: {selectedColor.quantity} available in this colour</p>
                         )}
                       </div>
 
-                      <div className="mt-3 sm:mt-4">
-                        <label className="mb-2 block text-xs text-gray-700 sm:text-sm">
+                      <div className="mt-1 sm:mt-4">
+                        <label className="mb-0.5 block text-[11px] text-gray-700 sm:mb-2 sm:text-sm">
                           {t('product.size')}
                         </label>
 
@@ -846,11 +921,11 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                                     size
                                   )
                                 }
-                                className={`h-8 min-w-0 flex-1 rounded-md border text-xs font-semibold transition focus-visible:ring-2 ring-indigo-500 disabled:cursor-not-allowed sm:h-10 sm:min-w-10 sm:rounded-lg sm:text-sm ${
+                                className={`h-7 min-w-0 flex-1 rounded-md border text-[10px] font-semibold transition focus-visible:ring-2 ring-indigo-500 disabled:cursor-not-allowed sm:h-10 sm:min-w-10 sm:rounded-lg sm:text-sm ${
                                   !available
                                     ? 'border-gray-200 bg-gray-50 text-gray-400 line-through'
                                     : selected
-                                      ? 'border-black bg-black text-white'
+                                      ? 'border-red-700 bg-red-700 text-white'
                                       : 'border-gray-300 text-gray-800 hover:bg-gray-50'
                                 }`}
                               >
@@ -861,26 +936,26 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </div>
                       </div>
 
-                      <div className="mt-4 flex items-center justify-end gap-2 sm:mt-5">
-                        <div className="inline-flex h-9 items-center rounded-full border border-gray-300 bg-white sm:h-10">
+                      <div className="mt-1.5 flex items-center justify-between gap-1.5 sm:mt-5 sm:justify-end sm:gap-2">
+                        <div className="inline-flex h-7 w-fit shrink-0 items-center rounded-full border border-gray-300 bg-white sm:h-10">
                           <button
                             type="button"
                             aria-label={`Decrease ${product.title} quantity`}
                             disabled={selectedQuantity <= 1}
                             onClick={() => handleSelect(product.id, 'quantity', selectedQuantity - 1)}
-                            className="flex h-9 w-9 items-center justify-center rounded-l-full text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
+                            className="flex h-7 w-7 items-center justify-center rounded-l-full text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
                           >
-                            <Minus className="h-4 w-4" />
+                            <Minus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                           </button>
-                          <span aria-live="polite" className="min-w-6 text-center text-xs font-semibold text-gray-900 sm:min-w-8 sm:text-sm">{selectedQuantity}</span>
+                          <span aria-live="polite" className="min-w-5 text-center text-[11px] font-semibold text-gray-900 sm:min-w-8 sm:text-sm">{selectedQuantity}</span>
                           <button
                             type="button"
                             aria-label={`Increase ${product.title} quantity`}
                             disabled={selectedQuantity >= maxQuantity}
                             onClick={() => handleSelect(product.id, 'quantity', selectedQuantity + 1)}
-                            className="flex h-9 w-9 items-center justify-center rounded-r-full text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
+                            className="flex h-7 w-7 items-center justify-center rounded-r-full text-gray-700 hover:bg-gray-50 disabled:text-gray-300 sm:h-10 sm:w-10"
                           >
-                            <Plus className="h-4 w-4" />
+                            <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                           </button>
                         </div>
                         <button
@@ -888,10 +963,10 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                           onClick={() => handleAdd(product)}
                           aria-label={priceAvailable ? `Add ${product.title} to cart` : `Ask about the price of ${product.title}`}
                           title={priceAvailable ? t('product.add') : t('product.askForPrice')}
-                          className="flex h-9 w-9 items-center justify-center gap-2 rounded-full bg-red-600 text-white shadow-sm transition hover:bg-red-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:bg-gray-300 sm:h-10 sm:w-auto sm:px-4"
+                          className="flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-full bg-red-700 px-2 text-white shadow-sm transition hover:bg-red-800 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:bg-gray-300 sm:h-10 sm:w-auto sm:flex-none sm:gap-2 sm:rounded-full sm:bg-indigo-700 sm:px-4 sm:hover:bg-indigo-800"
                         >
-                          <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5" />
-                          <span className="hidden text-sm font-semibold sm:inline">{priceAvailable ? t('product.add') : t('product.askForPrice')}</span>
+                          <ShoppingCart className="h-3.5 w-3.5 shrink-0 sm:h-5 sm:w-5" />
+                          <span className="truncate text-[10px] font-semibold sm:text-sm">{priceAvailable ? <><span className="sm:hidden">{t('product.addShort')}</span><span className="hidden sm:inline">{t('product.add')}</span></> : t('product.askForPrice')}</span>
                         </button>
                       </div>
                     </div>

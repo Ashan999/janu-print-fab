@@ -2,6 +2,9 @@ export const translations = {
   en: {
     'meta.title': 'Custom T-Shirts & DTF Printing in Sri Lanka | Janu Print Fab',
     'meta.description': 'Shop custom printed T-shirts in Sri Lanka, with international delivery to eligible destinations. Choose a ready-made design or upload your own artwork.',
+    'seasonal.banner': 'Christmas Custom Printing',
+    'seasonal.upload': 'Upload Your Design',
+    'product.addShort': 'Add',
     'nav.gallery': 'Gallery', 'nav.custom': 'Custom Design', 'nav.orders': 'My Orders',
     'nav.login': 'Login', 'nav.logout': 'Logout', 'nav.cart': 'Cart', 'nav.language': 'Language',
     'nav.admin': 'Admin Panel', 'nav.openCart': 'Open cart', 'nav.account': 'Account menu',
@@ -197,6 +200,9 @@ export const translations = {
   si: {
     'meta.title': 'Janu Print | Fab — ශ්‍රී ලංකාවේ Custom T-Shirts',
     'meta.description': 'ශ්‍රී ලංකාවේ custom print කළ T-shirts මිලදී ගන්න. සුදුසු රටවල් සඳහා international delivery ඇත. Design එකක් තෝරන්න හෝ ඔබේ artwork upload කරන්න.',
+    'seasonal.banner': 'නත්තල් විශේෂ මුද්‍රණ',
+    'seasonal.upload': 'ඔබේ ඩිසයින් එක අප්ලෝඩ් කරන්න',
+    'product.addShort': 'එක් කරන්න',
     'nav.gallery': 'ඩිසයින් ගැලරිය', 'nav.custom': 'ඔබේම ඩිසයින් එකක්', 'nav.orders': 'මගේ ඇණවුම්',
     'nav.login': 'පිවිසෙන්න', 'nav.logout': 'ඉවත් වන්න', 'nav.cart': 'බෑගය', 'nav.language': 'භාෂාව',
     'nav.admin': 'පරිපාලක පුවරුව', 'nav.openCart': 'බෑගය විවෘත කරන්න', 'nav.account': 'ගිණුම් මෙනුව',

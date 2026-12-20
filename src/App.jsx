@@ -132,7 +132,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 pb-20 md:pb-8">
+    <div className="seasonal-site min-h-screen bg-gray-50 text-gray-900 pb-20 md:pb-8">
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -142,7 +142,6 @@ export default function App() {
         onLogout={handleLogout}
         onOpenCart={() => setIsCartOpen(true)}
       />
-
       {!online && (
         <div role="status" className="flex items-center justify-center gap-2 bg-amber-100 px-3 py-2 text-center text-xs font-medium text-amber-900">
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />

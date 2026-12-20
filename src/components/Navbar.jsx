@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ShoppingBag, LogOut, User, UserRound, ShieldCheck, Palette, Shirt, ClipboardList, ChevronDown,
+  ShoppingBag, LogOut, User, UserRound, ShieldCheck, Palette, Shirt, ClipboardList, ChevronDown, Snowflake,
 } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { useLang } from '../i18n/LanguageContext'
@@ -40,18 +40,30 @@ export default function Navbar({
 
   const mobileClass = (tab) =>
     `relative flex min-h-12 flex-col items-center justify-center gap-0.5 px-2 text-xs font-medium focus-visible:ring-2 ring-indigo-500 ${
-      activeTab === tab ? 'text-black' : 'text-gray-600'
+      activeTab === tab ? 'rounded-2xl bg-red-700 px-4 text-white shadow-sm' : 'text-gray-700'
     }`
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-gray-200">
-      <div className="max-w-6xl mx-auto px-3 sm:px-4 min-h-16 flex items-center justify-between gap-2">
+      <header className="site-header sticky top-0 z-40 border-b border-gray-200 bg-white/95 backdrop-blur">
+      <div className="holiday-led-string" aria-hidden="true">
+        {[-0.2, -1.7, -0.8, -2.3, -1.1, -0.4, -2.6, -1.5, -0.6, -2.1, -1.3, -0.1, -2.4, -0.9, -1.9, -0.5, -2.8, -1.2].map((delay, index) => (
+          <span
+            key={index}
+            className="holiday-led"
+            style={{ left: `${(index / 17) * 100}%`, animationDelay: `${delay}s` }}
+          />
+        ))}
+      </div>
+      <div className="mx-auto flex min-h-12 max-w-6xl items-center justify-between gap-1 px-2 sm:gap-2 sm:px-4 md:min-h-14">
         <button
           onClick={() => changeTab('gallery')}
-          className="flex min-w-0 shrink items-center gap-2 font-bold text-lg tracking-tight text-gray-900 focus-visible:ring-2 ring-indigo-500 sm:text-xl"
+          className="flex min-w-max shrink-0 items-center gap-1 whitespace-nowrap text-[15px] font-bold tracking-tight text-gray-900 focus-visible:ring-2 ring-indigo-500 sm:gap-2 sm:text-lg"
         >
-          <span>Janu Print | Fab</span>
+          <Snowflake className="h-4 w-4 shrink-0 text-emerald-700 sm:h-5 sm:w-5" aria-hidden="true" />
+          <span className="whitespace-nowrap text-[#14532d]">
+            Janu Print <span className="text-[#a16207]">| Fab</span>
+          </span>
         </button>
 
         <nav className="hidden md:flex items-center gap-1">
@@ -83,7 +95,7 @@ export default function Navbar({
           )}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
           <LanguageSwitcher />
           {!isAdmin && (
             <button
@@ -161,26 +173,22 @@ export default function Navbar({
       </div>
       </header>
 
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 flex justify-around px-1 pb-[env(safe-area-inset-bottom)]">
+      <nav className="holiday-bottom-nav fixed bottom-0 left-0 right-0 z-40 flex justify-around border-t bg-white px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
         <button onClick={() => changeTab('gallery')} className={mobileClass('gallery')}>
-          {activeTab === 'gallery' && <span className="absolute top-0 h-0.5 w-8 rounded bg-indigo-600" />}
           <Shirt className="w-6 h-6" />
           {t('nav.gallery')}
         </button>
         {!isAdmin && (
           <>
             <button onClick={() => changeTab('custom')} className={mobileClass('custom')}>
-              {activeTab === 'custom' && <span className="absolute top-0 h-0.5 w-8 rounded bg-indigo-600" />}
               <Palette className="w-6 h-6" />
               {t('nav.custom')}
             </button>
             <button onClick={() => changeTab('orders')} className={mobileClass('orders')}>
-              {activeTab === 'orders' && <span className="absolute top-0 h-0.5 w-8 rounded bg-indigo-600" />}
               <ClipboardList className="w-6 h-6" />
               {t('nav.orders')}
             </button>
             {user && <button onClick={() => changeTab('account')} className={mobileClass('account')}>
-              {activeTab === 'account' && <span className="absolute top-0 h-0.5 w-8 rounded bg-indigo-600" />}
               <UserRound className="w-6 h-6" />
               Account
             </button>}
@@ -188,7 +196,6 @@ export default function Navbar({
         )}
         {isAdmin && (
           <button onClick={() => changeTab('admin')} className={mobileClass('admin')}>
-            {activeTab === 'admin' && <span className="absolute top-0 h-0.5 w-8 rounded bg-indigo-600" />}
             <ShieldCheck className="w-6 h-6" />
             Admin
           </button>

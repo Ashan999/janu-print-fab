@@ -35,6 +35,7 @@ export default function CustomerVisualCategoryFilter({
   onAudienceChange,
   searchTerm = '',
   onSearchChange,
+  countLabel,
   t = (key) => key,
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -255,21 +256,24 @@ export default function CustomerVisualCategoryFilter({
   }
 
   return (
-    <section className="space-y-2.5" aria-label={t('filter.mainCategory')}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="hidden text-xs font-bold uppercase tracking-wide text-gray-700 md:block">{t('filter.clothingCategories')}</h2>
-        <span className="hidden h-px flex-1 bg-gray-200 md:block" />
-        <button
-          type="button"
-          aria-expanded={filtersOpen}
-          aria-controls="gallery-filters-dialog"
-          onClick={() => setFiltersOpen(true)}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-800 transition hover:border-red-300 hover:text-[#a80f27] md:min-h-10 md:text-xs"
-        >
-          <SlidersHorizontal size={17} aria-hidden="true" />
-          {t('filter.filters')}
-          {activeCount > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-[#a80f27]">{activeCount}</span>}
-        </button>
+    <section aria-label={t('filter.mainCategory')}>
+      <div className="flex min-h-10 items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <h2 className="hidden text-xs font-bold uppercase tracking-wide text-gray-700 md:block">{t('filter.clothingCategories')}</h2>
+          <span className="hidden h-px flex-1 bg-gray-200 md:block" />
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="gallery-filters-dialog"
+            onClick={() => setFiltersOpen(true)}
+            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-800 transition hover:border-red-300 hover:text-[#a80f27] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 md:text-xs"
+          >
+            <SlidersHorizontal size={17} aria-hidden="true" />
+            {t('filter.filters')}
+            {activeCount > 0 && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-[#a80f27]">{activeCount}</span>}
+          </button>
+        </div>
+        {countLabel && <p className="shrink-0 text-xs text-gray-500">{countLabel}</p>}
       </div>
 
       {filtersOpen && (

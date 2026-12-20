@@ -65,6 +65,116 @@ body {
   padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
 }
 
+.seasonal-site {
+  background-image:
+    radial-gradient(ellipse at 0% 12%, rgb(22 101 52 / 5%), transparent 26rem),
+    radial-gradient(ellipse at 100% 78%, rgb(185 28 28 / 4%), transparent 28rem),
+    linear-gradient(180deg, #f8fbff, #f1f5fb);
+}
+
+.site-header {
+  position: sticky;
+  border-top: 3px solid transparent;
+  border-image: linear-gradient(90deg, #166534 0 34%, #b91c1c 34% 67%, #166534 67%) 1;
+}
+
+.holiday-led-string {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 13px;
+  pointer-events: none;
+}
+
+.holiday-led-string::before {
+  position: absolute;
+  top: -7px;
+  right: 0;
+  left: 0;
+  height: 12px;
+  border-bottom: 1px solid rgb(148 114 55 / 55%);
+  border-radius: 0 0 50% 50%;
+  content: '';
+}
+
+.holiday-led {
+  position: absolute;
+  top: 3px;
+  width: 5px;
+  height: 5px;
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 50%;
+  background: #fff9df;
+  box-shadow: 0 0 4px 1px rgb(255 249 223 / 85%), 0 0 9px 2px rgb(255 235 167 / 60%);
+  animation: warm-led-twinkle 2.7s ease-in-out infinite;
+}
+
+.holiday-led:last-child {
+  transform: translateX(-100%);
+}
+
+@keyframes warm-led-twinkle {
+  0%, 100% {
+    opacity: 0.42;
+    box-shadow: 0 0 2px 1px rgb(255 249 223 / 45%);
+  }
+  38% {
+    opacity: 1;
+    box-shadow: 0 0 5px 2px rgb(255 249 223 / 95%), 0 0 12px 4px rgb(255 235 167 / 75%);
+  }
+  58% {
+    opacity: 0.62;
+  }
+  76% {
+    opacity: 0.96;
+    box-shadow: 0 0 4px 2px rgb(255 249 223 / 85%), 0 0 10px 3px rgb(255 235 167 / 65%);
+  }
+}
+
+.holiday-footer {
+  border-top: 2px solid transparent;
+  border-image: linear-gradient(90deg, #166534 0 50%, #b91c1c 50%) 1;
+}
+
+.holiday-bottom-nav {
+  border-top-color: #166534;
+  box-shadow: 0 -3px 12px rgb(22 101 52 / 6%);
+  background-color: #f8fbff;
+  background-image:
+    radial-gradient(circle at 8% 30%, rgb(255 255 255 / 90%) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 74% 75%, rgb(255 255 255 / 90%) 0 2px, transparent 2.5px),
+    linear-gradient(180deg, #f8fbff, #eaf1fa);
+}
+
+.holiday-product-card {
+  position: relative;
+  border-color: rgb(22 101 52 / 15%);
+}
+
+.holiday-product-art::before,
+.holiday-product-art::after {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgb(15 23 42 / 20%);
+}
+
+.holiday-product-art::before {
+  top: 5px;
+  left: 5px;
+  content: '🎄';
+  font-size: 13px;
+}
+
+.holiday-product-art::after {
+  bottom: 4px;
+  left: 6px;
+  content: '❄';
+  color: #fff;
+  font-size: 14px;
+}
+
 @media (min-width: 768px) {
   body {
     padding-bottom: 0;
