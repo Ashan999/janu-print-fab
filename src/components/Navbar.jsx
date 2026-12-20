@@ -39,7 +39,7 @@ export default function Navbar({
     }`
 
   const mobileClass = (tab) =>
-    `relative flex min-h-12 flex-col items-center justify-center gap-0.5 px-2 text-xs font-medium focus-visible:ring-2 ring-indigo-500 ${
+    `relative flex min-h-11 flex-col items-center justify-center gap-1 px-2 text-xs font-medium focus-visible:ring-2 ring-indigo-500 ${
       activeTab === tab ? 'rounded-2xl bg-red-700 px-4 text-white shadow-sm' : 'text-gray-700'
     }`
 
@@ -173,30 +173,30 @@ export default function Navbar({
       </div>
       </header>
 
-      <nav className="holiday-bottom-nav fixed bottom-0 left-0 right-0 z-40 flex justify-around border-t bg-white px-1 pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="holiday-bottom-nav fixed bottom-0 left-0 right-0 z-40 flex justify-around border-t bg-white px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 md:hidden">
         <button onClick={() => changeTab('gallery')} className={mobileClass('gallery')}>
-          <Shirt className="w-6 h-6" />
+          <Shirt className="w-5 h-5" />
           {t('nav.gallery')}
         </button>
         {!isAdmin && (
           <>
             <button onClick={() => changeTab('custom')} className={mobileClass('custom')}>
-              <Palette className="w-6 h-6" />
+              <Palette className="w-5 h-5" />
               {t('nav.custom')}
             </button>
             <button onClick={() => changeTab('orders')} className={mobileClass('orders')}>
-              <ClipboardList className="w-6 h-6" />
+              <ClipboardList className="w-5 h-5" />
               {t('nav.orders')}
             </button>
             {user && <button onClick={() => changeTab('account')} className={mobileClass('account')}>
-              <UserRound className="w-6 h-6" />
+              <UserRound className="w-5 h-5" />
               Account
             </button>}
           </>
         )}
         {isAdmin && (
           <button onClick={() => changeTab('admin')} className={mobileClass('admin')}>
-            <ShieldCheck className="w-6 h-6" />
+            <ShieldCheck className="w-5 h-5" />
             Admin
           </button>
         )}

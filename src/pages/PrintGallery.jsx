@@ -56,6 +56,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   const [productImageRows, setProductImageRows] = useState([])
   const [wishlistIds, setWishlistIds] = useState([])
   const [imageViewer, setImageViewer] = useState(null)
+  const [quickViewProduct, setQuickViewProduct] = useState(null)
   const loadMoreSentinel = useRef(null)
   const categoriesSnapshot = useRef([])
 
@@ -304,6 +305,20 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [imageViewer])
 
+  useEffect(() => {
+    if (!quickViewProduct) return undefined
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setQuickViewProduct(null)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [quickViewProduct])
+
   /*
    * CENTRAL PRICING
    *
@@ -432,6 +447,71 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
     })
   }
 
+  const getProductSelectionData = (product) => {
+    const productCategory = product.shirt_type || product.garment_category || 'Crew neck'
+    const productGsm = Number(product.gsm) || 0
+    const variantRows = sharedStockReady
+      ? garmentStockVariants.filter((row) => row.category === productCategory && Number(row.gsm) === productGsm)
+      : productStockVariants.filter((row) => String(row.product_id) === String(product.id))
+    const colorStockRows = sharedStockReady ? [] : productColorStock.filter((row) => String(row.product_id) === String(product.id))
+    const sourceRows = variantRows.length ? variantRows : colorStockRows
+    const configuredColors = [...new Set(sourceRows.map((row) => String(row.color_option_id)))]
+      .map((colorId) => {
+        const option = colorOptions.find((color) => String(color.id) === colorId)
+        const rows = sourceRows.filter((row) => String(row.color_option_id) === colorId)
+        const variantColorRows = variantRows.filter((row) => String(row.color_option_id) === colorId)
+        return {
+          ...option,
+          quantity: variantRows.length
+            ? variantColorRows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0)
+            : Number(rows[0]?.quantity) || 0,
+          low_stock_threshold: variantRows.length
+            ? Math.min(...variantColorRows.map((row) => Number(row.low_stock_threshold) || 0))
+            : Number(rows[0]?.low_stock_threshold) || 0,
+        }
+      })
+      .filter((color) => color.id)
+    const hasConfiguredStock = sharedStockReady || variantRows.length > 0 || colorStockRows.length > 0
+    const productColors = hasConfiguredStock && configuredColors.length ? configuredColors : colorOptions
+    const productSizes = product.available_sizes?.length ? product.available_sizes : ALL_SIZES
+
+    const savedSelection = selections[product.id]
+    const fallbackColor = productColors.find((color) => !('quantity' in color) || color.quantity > 0)?.name || productColors[0]?.name || 'Black'
+    const savedColorHasStock = productColors.some((color) =>
+      color.name === savedSelection?.color && (!('quantity' in color) || color.quantity > 0)
+    )
+    const selectedColorName = savedColorHasStock ? savedSelection.color : fallbackColor
+    const selectedColor = productColors.find((color) => color.name === selectedColorName)
+    const selectedColorId = selectedColor?.id
+    const configuredSizes = ALL_SIZES.filter((size) => productSizes.includes(size) && variantRows.some((row) => String(row.color_option_id) === String(selectedColorId) && row.size === size))
+    const availableSizes = variantRows.length || sharedStockReady
+      ? configuredSizes.length ? configuredSizes : productSizes
+      : productSizes
+    const selection = {
+      ...(savedSelection || {}),
+      color: selectedColorName,
+      size: availableSizes.includes(savedSelection?.size) ? savedSelection.size : availableSizes[0] || '',
+      quantity: savedSelection?.quantity || 1,
+    }
+    const selectedVariantStock = variantRows.find((row) => String(row.color_option_id) === String(selectedColorId) && row.size === selection.size)
+    const legacyColorStock = colorStockRows.find((row) => String(row.color_option_id) === String(selectedColorId))
+    const selectedColorStock = variantRows.length || sharedStockReady
+      ? Number(selectedVariantStock?.quantity) || 0
+      : colorStockRows.length ? Number(legacyColorStock?.quantity) || 0 : 99
+    const maxQuantity = Math.min(99, selectedColorStock || 99)
+    const selectedQuantity = Math.max(1, Math.min(maxQuantity || 1, Number(selection.quantity) || 1))
+
+    return {
+      productColors,
+      hasConfiguredStock,
+      selectedColor,
+      availableSizes,
+      selection,
+      selectedQuantity,
+      maxQuantity,
+    }
+  }
+
   const visibleProducts = products.filter((product) =>
     product.is_active !== false && isProductVisibleInVisualCategories(product, categories)
   )
@@ -483,6 +563,13 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
     [MessageCircle, 'trust.support'],
     [Landmark, 'trust.secure'],
   ]
+  const quickViewSelectionData = quickViewProduct
+    ? getProductSelectionData(quickViewProduct)
+    : null
+  const quickViewPrice = quickViewProduct
+    ? getProductCalculatedPrice(quickViewProduct)
+    : null
+  const quickViewPriceAvailable = Number(quickViewPrice?.price) > 0
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-3 sm:px-4 md:py-6">
@@ -685,7 +772,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
       {loading ? (
         <div
-          className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3"
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
           role="status"
           aria-label={t('gallery.loading')}
         >
@@ -758,64 +845,21 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {shownProducts.map((product, productIndex) => {
-              const productCategory = product.shirt_type || product.garment_category || 'Crew neck'
-              const productGsm = Number(product.gsm) || 0
-              const variantRows = sharedStockReady
-                ? garmentStockVariants.filter((row) => row.category === productCategory && Number(row.gsm) === productGsm)
-                : productStockVariants.filter((row) => String(row.product_id) === String(product.id))
-              const colorStockRows = sharedStockReady ? [] : productColorStock.filter((row) => String(row.product_id) === String(product.id))
-              const sourceRows = variantRows.length ? variantRows : colorStockRows
-              const configuredColors = [...new Set(sourceRows.map((row) => String(row.color_option_id)))]
-                .map((colorId) => {
-                  const option = colorOptions.find((color) => String(color.id) === colorId)
-                  const rows = sourceRows.filter((row) => String(row.color_option_id) === colorId)
-                  const variantColorRows = variantRows.filter((row) => String(row.color_option_id) === colorId)
-                  return {
-                    ...option,
-                    quantity: variantRows.length
-                      ? variantColorRows.reduce((sum, row) => sum + (Number(row.quantity) || 0), 0)
-                      : Number(rows[0]?.quantity) || 0,
-                    low_stock_threshold: variantRows.length
-                      ? Math.min(...variantColorRows.map((row) => Number(row.low_stock_threshold) || 0))
-                      : Number(rows[0]?.low_stock_threshold) || 0,
-                  }
-                })
-                .filter((color) => color.id)
-              const hasConfiguredStock = sharedStockReady || variantRows.length > 0 || colorStockRows.length > 0
-              const productColors = hasConfiguredStock && configuredColors.length ? configuredColors : colorOptions
-              const productSizes = product.available_sizes?.length ? product.available_sizes : ALL_SIZES
-
-              const savedSelection = selections[product.id]
-              const fallbackColor = productColors.find((color) => !('quantity' in color) || color.quantity > 0)?.name || productColors[0]?.name || 'Black'
-              const savedColorHasStock = productColors.some((color) =>
-                color.name === savedSelection?.color && (!('quantity' in color) || color.quantity > 0)
-              )
-              const selectedColorName = savedColorHasStock ? savedSelection.color : fallbackColor
-              const selectedColor = productColors.find((color) => color.name === selectedColorName)
-              const selectedColorId = selectedColor?.id
-              const configuredSizes = ALL_SIZES.filter((size) => productSizes.includes(size) && variantRows.some((row) => String(row.color_option_id) === String(selectedColorId) && row.size === size))
-              const availableSizes = variantRows.length || sharedStockReady
-                ? configuredSizes.length ? configuredSizes : productSizes
-                : productSizes
-              const selection = {
-                ...(savedSelection || {}),
-                color: selectedColorName,
-                size: availableSizes.includes(savedSelection?.size) ? savedSelection.size : availableSizes[0] || '',
-                quantity: savedSelection?.quantity || 1,
-              }
-              const selectedVariantStock = variantRows.find((row) => String(row.color_option_id) === String(selectedColorId) && row.size === selection.size)
-              const legacyColorStock = colorStockRows.find((row) => String(row.color_option_id) === String(selectedColorId))
-              const selectedColorStock = variantRows.length || sharedStockReady
-                ? Number(selectedVariantStock?.quantity) || 0
-                : colorStockRows.length ? Number(legacyColorStock?.quantity) || 0 : 99
-              const maxQuantity = Math.min(99, selectedColorStock || 99)
-              const selectedQuantity = Math.max(1, Math.min(maxQuantity || 1, Number(selection.quantity) || 1))
+              const {
+                productColors,
+                hasConfiguredStock,
+                selectedColor,
+                availableSizes,
+                selection,
+                selectedQuantity,
+                maxQuantity,
+              } = getProductSelectionData(product)
 
               const calculatedPrice = getProductCalculatedPrice(product)
               const displayPrice = calculatedPrice.price
-      const priceAvailable = Number(displayPrice) > 0
+              const priceAvailable = Number(displayPrice) > 0
               const productImages = [
                 { role: 'Main', url: product.image_url },
                 ...productImageRows.filter((image) => String(image.product_id) === String(product.id)).map((image) => ({ role: image.role || 'Detail', url: image.image_url })),
@@ -826,14 +870,14 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
               return (
                 <article
                   key={product.id}
-                  className="holiday-product-card animate-card-in flex min-w-0 flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm transition duration-300 hover:shadow-lg hover:-translate-y-0.5 sm:rounded-2xl sm:border-gray-200"
+                  className="holiday-product-card animate-card-in relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm transition duration-300 hover:shadow-lg hover:-translate-y-0.5 sm:rounded-2xl sm:border-gray-200"
                 >
-                  <div className="holiday-product-art relative aspect-square overflow-hidden bg-white sm:bg-gray-50">
+                  <div className="holiday-product-art relative aspect-[4/5] overflow-hidden bg-white sm:aspect-square sm:bg-gray-50">
                     <button type="button" onClick={() => setImageViewer({ items: productImages, index: 0 })} aria-label={`View images for ${product.title}`} className="group h-full w-full cursor-zoom-in">
                       <SmartImage src={product.image_url} alt={product.title} priority={productIndex < 3} fit="contain" className="h-full w-full bg-white" imgClassName="md:object-cover group-hover:scale-[1.02]" />
                     </button>
 
-                    {!isAdmin && <button type="button" onClick={() => void toggleWishlist(product)} aria-label={wishlistIds.includes(String(product.id)) ? `Remove ${product.title} from favorites` : `Add ${product.title} to favorites`} aria-pressed={wishlistIds.includes(String(product.id))} className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:right-3 sm:top-3 sm:h-10 sm:w-10">
+                    {!isAdmin && <button type="button" onClick={() => void toggleWishlist(product)} aria-label={wishlistIds.includes(String(product.id)) ? `Remove ${product.title} from favorites` : `Add ${product.title} to favorites`} aria-pressed={wishlistIds.includes(String(product.id))} className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-gray-800 shadow-md transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:right-3 sm:top-3 sm:h-10 sm:w-10">
                       <Heart className={`h-4 w-4 sm:h-5 sm:w-5 ${wishlistIds.includes(String(product.id)) ? 'fill-rose-600 text-rose-600' : ''}`} />
                     </button>}
 
@@ -862,6 +906,21 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </span>
                       </div>
 
+                      <div className="mt-1.5 flex items-center gap-1.5 sm:hidden" aria-hidden="true">
+                        {productColors.slice(0, 4).map((color) => (
+                          <span
+                            key={color.id || color.name}
+                            className="h-3.5 w-3.5 rounded-full border border-slate-300"
+                            style={{ backgroundColor: color.hex_color }}
+                          />
+                        ))}
+                        {productColors.length > 4 && (
+                          <span className="text-[11px] text-slate-400">
+                            +{productColors.length - 4}
+                          </span>
+                        )}
+                      </div>
+
                       {product.gsm && <p className="mt-1 hidden text-[11px] font-medium text-gray-500 sm:block">Fabric weight: {product.gsm} GSM</p>}
 
                       {calculatedPrice.source === 'pricing_rule' && (
@@ -870,7 +929,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </p>
                       )}
 
-                      <div className="mt-1.5 sm:mt-4">
+                      <div className="mt-1.5 hidden sm:mt-4 sm:block">
                         <div className="mb-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-gray-700 sm:mb-2 sm:gap-2 sm:text-sm">
                           <span>{t('product.color')}</span>
 
@@ -897,7 +956,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         )}
                       </div>
 
-                      <div className="mt-1 sm:mt-4">
+                      <div className="mt-1 hidden sm:mt-4 sm:block">
                         <label className="mb-0.5 block text-[11px] text-gray-700 sm:mb-2 sm:text-sm">
                           {t('product.size')}
                         </label>
@@ -936,7 +995,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                         </div>
                       </div>
 
-                      <div className="mt-1.5 flex items-center justify-between gap-1.5 sm:mt-5 sm:justify-end sm:gap-2">
+                      <div className="mt-1.5 hidden items-center justify-between gap-1.5 sm:mt-5 sm:flex sm:justify-end sm:gap-2">
                         <div className="inline-flex h-7 w-fit shrink-0 items-center rounded-full border border-gray-300 bg-white sm:h-10">
                           <button
                             type="button"
@@ -971,6 +1030,12 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                       </div>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setQuickViewProduct(product)}
+                    aria-label={`Choose size, colour and quantity for ${product.title}`}
+                    className="absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:hidden"
+                  />
                 </article>
               )
             })}
@@ -988,6 +1053,171 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
           {imageViewer.items.length > 1 && <button type="button" aria-label="Previous image" onClick={() => setImageViewer((current) => ({ ...current, index: (current.index - 1 + current.items.length) % current.items.length }))} className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white"><ChevronLeft className="h-6 w-6" /></button>}
           <div className="flex max-h-full max-w-5xl flex-col items-center gap-3"><ViewerImage key={imageViewer.items[imageViewer.index].url} url={imageViewer.items[imageViewer.index].url} alt={`${imageViewer.items[imageViewer.index].role} product view`} /><p className="text-sm font-semibold text-white">{imageViewer.items[imageViewer.index].role} · {imageViewer.index + 1} of {imageViewer.items.length}</p></div>
           {imageViewer.items.length > 1 && <button type="button" aria-label="Next image" onClick={() => setImageViewer((current) => ({ ...current, index: (current.index + 1) % current.items.length }))} className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white"><ChevronRight className="h-6 w-6" /></button>}
+        </div>
+      )}
+
+      {quickViewProduct && quickViewSelectionData && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="product-options-title"
+          className="fixed inset-0 z-[75] flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setQuickViewProduct(null)
+          }}
+        >
+          <section className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[85vh] sm:max-w-lg sm:rounded-2xl">
+            <header className="flex shrink-0 items-center justify-between border-b border-gray-100 px-4 py-3 sm:px-5">
+              <h2 id="product-options-title" className="text-base font-bold text-gray-900">
+                {quickViewProduct.title}
+              </h2>
+              <button
+                type="button"
+                aria-label={t('common.close')}
+                onClick={() => setQuickViewProduct(null)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const items = [
+                      { role: 'Main', url: quickViewProduct.image_url },
+                      ...productImageRows
+                        .filter((image) => String(image.product_id) === String(quickViewProduct.id))
+                        .map((image) => ({ role: image.role || 'Detail', url: image.image_url })),
+                      ...(Array.isArray(quickViewProduct.images)
+                        ? quickViewProduct.images.map((image, index) => typeof image === 'string'
+                          ? { role: `Detail ${index + 1}`, url: image }
+                          : { role: image.role || `Detail ${index + 1}`, url: image.url || image.image_url })
+                        : []),
+                      ...(Array.isArray(quickViewProduct.image_urls)
+                        ? quickViewProduct.image_urls.map((url, index) => ({ role: `Detail ${index + 1}`, url }))
+                        : []),
+                    ].filter((item) => item.url)
+                    setQuickViewProduct(null)
+                    setImageViewer({ items, index: 0 })
+                  }}
+                  aria-label={`View image for ${quickViewProduct.title}`}
+                  className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-gray-50"
+                >
+                  <SmartImage
+                    src={quickViewProduct.image_url}
+                    alt={quickViewProduct.title}
+                    priority
+                    className="h-full w-full"
+                  />
+                </button>
+                <div>
+                  <p className="text-sm font-semibold text-gray-900">{quickViewProduct.title}</p>
+                  <p className="mt-1 text-lg font-bold text-red-700">
+                    {quickViewPriceAvailable
+                      ? formatPrice(quickViewPrice.price)
+                      : t('product.priceOnRequest')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5">
+                <div className="mb-2 flex items-center gap-2 text-sm text-gray-700">
+                  <span>{t('product.color')}</span>
+                  <span className="font-semibold">
+                    {tl('color', quickViewSelectionData.selection.color)}
+                  </span>
+                </div>
+                <ColorSwatches
+                  colors={quickViewSelectionData.productColors.map((color) => ({
+                    ...color,
+                    disabled: 'quantity' in color && color.quantity <= 0,
+                  }))}
+                  value={quickViewSelectionData.selection.color}
+                  onChange={(color) => handleSelect(quickViewProduct.id, 'color', color)}
+                />
+                {quickViewSelectionData.hasConfiguredStock
+                  && quickViewSelectionData.selectedColor
+                  && quickViewSelectionData.selectedColor.quantity <= quickViewSelectionData.selectedColor.low_stock_threshold
+                  && quickViewSelectionData.selectedColor.quantity > 0 && (
+                    <p className="mt-1 text-xs font-medium text-amber-700">
+                      Low stock: {quickViewSelectionData.selectedColor.quantity} available in this colour
+                    </p>
+                  )}
+              </div>
+
+              <div className="mt-5">
+                <p className="mb-2 text-sm font-semibold text-gray-800">{t('product.size')}</p>
+                <div className="flex gap-2">
+                  {ALL_SIZES.map((size) => {
+                    const available = quickViewSelectionData.availableSizes.includes(size)
+                    const selected = quickViewSelectionData.selection.size === size && available
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        disabled={!available}
+                        aria-pressed={selected}
+                        onClick={() => handleSelect(quickViewProduct.id, 'size', size)}
+                        className={`min-h-11 min-w-11 flex-1 rounded-lg border text-sm font-semibold transition focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed ${
+                          !available
+                            ? 'border-gray-200 bg-gray-50 text-gray-400 line-through'
+                            : selected
+                              ? 'border-red-700 bg-red-700 text-white'
+                              : 'border-gray-300 text-gray-800 hover:bg-gray-50'
+                        }`}
+                      >
+                        {size}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-between">
+                <p className="text-sm font-semibold text-gray-800">{t('custom.quantity')}</p>
+                <div className="inline-flex h-11 items-center rounded-full border border-gray-300">
+                  <button
+                    type="button"
+                    aria-label={`Decrease ${quickViewProduct.title} quantity`}
+                    disabled={quickViewSelectionData.selectedQuantity <= 1}
+                    onClick={() => handleSelect(quickViewProduct.id, 'quantity', quickViewSelectionData.selectedQuantity - 1)}
+                    className="flex h-11 w-11 items-center justify-center rounded-l-full text-gray-700 hover:bg-gray-50 disabled:text-gray-300"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <span aria-live="polite" className="min-w-10 text-center text-sm font-semibold text-gray-900">
+                    {quickViewSelectionData.selectedQuantity}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Increase ${quickViewProduct.title} quantity`}
+                    disabled={quickViewSelectionData.selectedQuantity >= quickViewSelectionData.maxQuantity}
+                    onClick={() => handleSelect(quickViewProduct.id, 'quantity', quickViewSelectionData.selectedQuantity + 1)}
+                    className="flex h-11 w-11 items-center justify-center rounded-r-full text-gray-700 hover:bg-gray-50 disabled:text-gray-300"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <footer className="shrink-0 border-t border-gray-100 bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:pb-4">
+              <button
+                type="button"
+                onClick={() => {
+                  handleAdd(quickViewProduct)
+                  setQuickViewProduct(null)
+                }}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-4 font-semibold text-white shadow-sm transition hover:bg-red-800 focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
+              >
+                <ShoppingCart className="h-5 w-5" />
+                {quickViewPriceAvailable ? t('product.add') : t('product.askForPrice')}
+              </button>
+            </footer>
+          </section>
         </div>
       )}
 
