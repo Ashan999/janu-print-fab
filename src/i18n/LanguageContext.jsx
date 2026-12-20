@@ -15,6 +15,11 @@ function getInitialLang() {
 }
 
 const ERROR_MAP = [
+  ['redirect_uri_mismatch', 'auth.googleRedirectMismatch'],
+  ['redirect URL is not allowed', 'auth.googleRedirectMismatch'],
+  ['provider_disabled', 'auth.googleProviderNotEnabled'],
+  ['Unsupported provider', 'auth.googleProviderNotEnabled'],
+  ['provider is not enabled', 'auth.googleProviderNotEnabled'],
   ['Please log in first', 'err.login'],
   ['Too many pending orders', 'err.tooManyPending'],
   ['Invalid payment slip', 'err.slip'],

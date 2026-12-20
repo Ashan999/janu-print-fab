@@ -7,6 +7,7 @@ import Footer from './components/Footer'
 import { MessageCircle, WifiOff } from 'lucide-react'
 import { useShopSettings } from './lib/useShopSettings'
 import { useLang } from './i18n/LanguageContext'
+import { useToast } from './components/ToastContext'
 
 // Start downloading the gallery page right away (it is the first screen), instead
 // of waiting until the rest of the app has been parsed and rendered.
@@ -21,7 +22,8 @@ const AuthModal = lazy(() => import('./components/AuthModal'))
 const CartDrawer = lazy(() => import('./components/CartDrawer'))
 
 export default function App() {
-  const { t } = useLang()
+  const { t, tError } = useLang()
+  const toast = useToast()
   const shop = useShopSettings()
   const { isCartOpen, setIsCartOpen } = useCart()
   const [activeTab, setActiveTab] = useState('gallery')
@@ -32,6 +34,29 @@ export default function App() {
   const authCheckId = useRef(0)
   const verifiedUserId = useRef(null)
   const adminLandedUserId = useRef(null)
+
+  useEffect(() => {
+    const callbackUrl = new URL(window.location.href)
+    const hashParams = new URLSearchParams(callbackUrl.hash.replace(/^#/, ''))
+    const errorDescription = callbackUrl.searchParams.get('error_description')
+      || hashParams.get('error_description')
+    const errorCode = callbackUrl.searchParams.get('error')
+      || hashParams.get('error')
+    if (!errorDescription && !errorCode) return
+
+    toast({
+      message: tError(errorDescription || errorCode),
+      type: 'error',
+    })
+
+    for (const key of ['error', 'error_description', 'error_code', 'error_uri']) {
+      callbackUrl.searchParams.delete(key)
+      hashParams.delete(key)
+    }
+    const remainingHash = hashParams.toString()
+    callbackUrl.hash = remainingHash ? `#${remainingHash}` : ''
+    window.history.replaceState(window.history.state, '', callbackUrl)
+  }, [tError, toast])
 
   const updateCurrentUser = useCallback(async (currentUser) => {
     const requestId = ++authCheckId.current
