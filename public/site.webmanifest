@@ -1,0 +1,23 @@
+{
+  "name": "Janu Print | Fab",
+  "short_name": "Janu Print",
+  "description": "Custom Printed T-Shirts & Apparel Store",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "start_url": "/",
+  "scope": "/",
+  "theme_color": "#0b484c",
+  "background_color": "#fffef9",
+  "display": "standalone",
+  "lang": "en"
+}

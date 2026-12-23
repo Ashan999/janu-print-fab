@@ -30,22 +30,7 @@ export default defineConfig({
           },
         ],
       },
-      manifest: {
-        name: 'Janu Print | Fab',
-        short_name: 'Janu Print',
-        description: 'Custom Printed T-Shirts & Apparel Store',
-        theme_color: '#0b484c',
-        background_color: '#fffef9',
-        display: 'standalone',
-        icons: [
-          {
-            src: '/janu-print-fab.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any maskable'
-          }
-        ]
-      }
+      manifest: false
     })
   ],
 })
