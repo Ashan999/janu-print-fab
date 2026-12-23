@@ -31,13 +31,22 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
       - name: Build
         run: npm run build
 
       - name: Verify deployment files
         run: |
           test -s dist/index.html
-          test "$(cat dist/CNAME)" = "www.januprint.lk"
+          test -s dist/sitemap.xml
+          test -s dist/404.html
+          test -s dist/international-shipping.html
+          test "$(cat dist/CNAME)" = "januprint.lk"
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

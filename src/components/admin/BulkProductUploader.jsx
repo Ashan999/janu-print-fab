@@ -6,6 +6,7 @@ import { validateCatalogImage } from '../../lib/imageProcessing'
 import { DEFAULT_MAIN_CATEGORY, getActiveFitModels, getActiveMainCategories } from '../../lib/visualCategoryRules'
 import { clearQueue as clearStoredQueue, deleteQueueFile, loadQueue, saveQueueFiles, saveQueueMetadata } from '../../lib/bulkUploadQueue'
 import { withTransientRetry } from '../../lib/uploadRetry'
+import { makeBulkProductPayload } from '../../lib/productSlug'
 
 const ALL_SIZES = ['S', 'M', 'L', 'XL', 'XXL']
 const MAX_CONCURRENT_UPLOADS = 3
@@ -446,21 +447,12 @@ export default function BulkProductUploader({
     const mainAsset = await uploadAsset(item, 'main', item.file)
     updateItem(item.id, { productId, statusLabel: 'Saving product…' })
 
-    const payload = {
-      id: productId,
-      title: item.title.trim(),
-      category: settings.category,
-      audience: 'Male',
-      main_category: settings.mainCategory || DEFAULT_MAIN_CATEGORY,
-      fit_model: settings.fitModel || null,
-      age_group: 'Adults (20+ yrs)',
-      shirt_type: settings.shirtType,
-      price: settings.price,
-      image_url: mainAsset.publicUrl,
-      available_sizes: settings.selectedSizes,
-      keywords: settings.keywords,
-      is_active: settings.isProductActive,
-    }
+    const payload = makeBulkProductPayload({
+      productId,
+      item,
+      settings: { ...settings, defaultMainCategory: DEFAULT_MAIN_CATEGORY },
+      mainImageUrl: mainAsset.publicUrl,
+    })
 
     const { data: savedProduct, error: productError } = await withTransientRetry(() => supabase
       .from('products')

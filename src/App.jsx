@@ -34,6 +34,19 @@ export default function App() {
   const authCheckId = useRef(0)
   const verifiedUserId = useRef(null)
   const adminLandedUserId = useRef(null)
+  const productPathMatch = window.location.pathname.match(/^\/products\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/i)
+  const productSlug = productPathMatch ? productPathMatch[1].toLowerCase() : null
+
+  // This SPA has no distinct URLs for account, orders, upload, or admin views.
+  // Keep those client-only states out of the index if a crawler renders them.
+  useEffect(() => {
+    const privateView = ['custom', 'orders', 'account', 'admin'].includes(activeTab)
+      || authOpen || isCartOpen
+    const robots = document.querySelector('meta[name="robots"]')
+    if (robots) robots.content = privateView
+      ? 'noindex, nofollow, noarchive'
+      : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+  }, [activeTab, authOpen, isCartOpen])
 
   useEffect(() => {
     const callbackUrl = new URL(window.location.href)
@@ -178,6 +191,7 @@ export default function App() {
         <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-12"><div className="h-64 animate-pulse rounded-2xl bg-gray-100" /></div>}>
           {activeTab === 'gallery' && (
             <PrintGallery
+              productSlug={productSlug}
               onGoToCustom={() => setActiveTab('custom')}
               onOpenAuth={() => setAuthOpen(true)}
               user={user}

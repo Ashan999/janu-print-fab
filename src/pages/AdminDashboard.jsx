@@ -17,6 +17,7 @@ import {
   getActiveNeckStyles,
 } from '../lib/visualCategoryRules'
 import { SHOP } from '../config'
+import { resolveProductSlugForWrite } from '../lib/productSlug'
 import {
   Plus,
   Trash2,
@@ -330,6 +331,11 @@ export default function AdminDashboard({
 
   // New Product Form States
   const [title, setTitle] = useState('')
+  const [productSlug, setProductSlug] = useState('')
+  const [productDescription, setProductDescription] = useState('')
+  const [seoTitle, setSeoTitle] = useState('')
+  const [seoDescription, setSeoDescription] = useState('')
+  const [isProductPublished, setIsProductPublished] = useState(true)
   const [category, setCategory] = useState('Graphic')
   const [audience, setAudience] = useState('Male')
   const [mainCategory, setMainCategory] = useState(DEFAULT_MAIN_CATEGORY)
@@ -958,6 +964,11 @@ export default function AdminDashboard({
     setPendingProductId(null)
     setEditingProduct(null)
     setTitle('')
+    setProductSlug('')
+    setProductDescription('')
+    setSeoTitle('')
+    setSeoDescription('')
+    setIsProductPublished(true)
     setCategory('Graphic')
     setAudience('Male')
     const defaultMain = getActiveMainCategories(categories).find((item) => item.label === DEFAULT_MAIN_CATEGORY)
@@ -989,6 +1000,11 @@ export default function AdminDashboard({
     setProductUploadMode('single')
     setEditingProduct(product)
     setTitle(product.title || '')
+    setProductSlug(product.slug || '')
+    setProductDescription(product.description || '')
+    setSeoTitle(product.seo_title || '')
+    setSeoDescription(product.seo_description || '')
+    setIsProductPublished(product.is_published !== false)
     setCategory(product.category || 'Graphic')
     setAudience(product.audience || 'Male')
     setMainCategory(product.main_category || DEFAULT_MAIN_CATEGORY)
@@ -1083,8 +1099,17 @@ export default function AdminDashboard({
         }
       }
       const mainImageUrl = await uploadImage(imageFile, 'main') || existingImageUrl
+      const stableProductSlug = resolveProductSlugForWrite({
+        requestedSlug: productSlug,
+        existingSlug: editingProduct?.slug || (pendingProductId ? productSlug : ''),
+      })
       const payload = {
         title: title.trim(),
+        slug: stableProductSlug,
+        description: productDescription.trim(),
+        seo_title: seoTitle.trim(),
+        seo_description: seoDescription.trim(),
+        is_published: isProductPublished,
         category,
         audience,
         main_category: mainCategory || DEFAULT_MAIN_CATEGORY,
@@ -1098,13 +1123,16 @@ export default function AdminDashboard({
         is_active: isProductActive,
       }
       const productRequest = editingProduct
-        ? supabase.from('products').update(payload).eq('id', editingProduct.id).select('id').single()
+        ? supabase.from('products').update(payload).eq('id', editingProduct.id).select('id,slug').single()
         : pendingProductId
-          ? supabase.from('products').update(payload).eq('id', pendingProductId).select('id').single()
-          : supabase.from('products').insert(payload).select('id').single()
+          ? supabase.from('products').update(payload).eq('id', pendingProductId).select('id,slug').single()
+          : supabase.from('products').insert(payload).select('id,slug').single()
       const { data: savedProduct, error: productError } = await productRequest
       if (productError) throw productError
-      if (!editingProduct) setPendingProductId(savedProduct.id)
+      if (!editingProduct) {
+        setPendingProductId(savedProduct.id)
+        setProductSlug(savedProduct.slug || stableProductSlug)
+      }
 
 
       const uploadArtwork = async (file, existingUrl, role) => await uploadImage(file, role) || existingUrl || null
@@ -2450,6 +2478,29 @@ export default function AdminDashboard({
                 className="w-full mt-1 border rounded-xl px-3 py-2 text-sm"
               />
             </div>
+
+            <details className="rounded-xl border border-gray-200 p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-gray-800">Product page SEO</summary>
+              <div className="mt-3 space-y-3">
+                <label className="block text-xs font-medium text-gray-700">URL slug
+                  <input value={productSlug} disabled={Boolean(editingProduct)} onChange={(event) => setProductSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, ''))} placeholder="custom-t-shirt" className="mt-1 min-h-10 w-full rounded-lg border px-3 text-sm disabled:bg-gray-100" />
+                  <span className="mt-1 block font-normal text-gray-500">Leave blank on creation to generate a stable slug from the title and product ID. Product URLs stay fixed after creation.</span>
+                </label>
+                <label className="block text-xs font-medium text-gray-700">Product description
+                  <textarea rows="3" value={productDescription} onChange={(event) => setProductDescription(event.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm font-normal" />
+                </label>
+                <label className="block text-xs font-medium text-gray-700">SEO title override
+                  <input value={seoTitle} onChange={(event) => setSeoTitle(event.target.value)} maxLength={70} className="mt-1 min-h-10 w-full rounded-lg border px-3 text-sm font-normal" />
+                </label>
+                <label className="block text-xs font-medium text-gray-700">SEO description override
+                  <textarea rows="2" maxLength={200} value={seoDescription} onChange={(event) => setSeoDescription(event.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm font-normal" />
+                </label>
+                <label className="flex min-h-10 items-center gap-2 text-sm font-medium text-gray-700">
+                  <input type="checkbox" checked={isProductPublished} onChange={(event) => setIsProductPublished(event.target.checked)} />
+                  Published on public product page
+                </label>
+              </div>
+            </details>
 
             <label className="block text-xs font-medium text-gray-700">
               Main Category

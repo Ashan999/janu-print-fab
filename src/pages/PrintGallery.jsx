@@ -33,7 +33,7 @@ function getPageSize() {
 }
 
 const PAGE_SIZE = getPageSize()
-export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin = false }) {
+export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin = false, productSlug = null }) {
   const [products, setProducts] = useState([])
   const [pricingRules, setPricingRules] = useState([])
   const [colorOptions, setColorOptions] = useState(DEFAULT_PRODUCT_COLORS)
@@ -513,7 +513,9 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   }
 
   const visibleProducts = products.filter((product) =>
-    product.is_active !== false && isProductVisibleInVisualCategories(product, categories)
+    product.is_active !== false && product.is_published !== false
+      && (!productSlug || product.slug === productSlug)
+      && isProductVisibleInVisualCategories(product, categories)
   )
 
   const searchQuery = searchTerm.trim().toLocaleLowerCase()
@@ -570,9 +572,34 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
     ? getProductCalculatedPrice(quickViewProduct)
     : null
   const quickViewPriceAvailable = Number(quickViewPrice?.price) > 0
+  const routeProduct = productSlug
+    ? products.find((product) => product.slug === productSlug && product.is_active !== false && product.is_published !== false)
+    : null
+  const HeroHeading = productSlug ? 'p' : 'h1'
+
+  useEffect(() => {
+    if (!productSlug || loading || routeProduct) return
+    document.title = 'Product unavailable | Janu Print Fab'
+    const robots = document.querySelector('meta[name="robots"]')
+    if (robots) robots.content = 'noindex, nofollow, noarchive'
+    document.querySelector('link[rel="canonical"]')?.remove()
+    const structuredData = document.querySelector('script[type="application/ld+json"]')
+    if (structuredData?.textContent?.includes('"@type":"Product"')) structuredData.remove()
+  }, [productSlug, loading, routeProduct])
+
+  if (productSlug && !loading && !routeProduct) {
+    return <main className="mx-auto max-w-3xl px-4 py-16 text-center"><h1 className="text-2xl font-bold">Product unavailable</h1><p className="mt-3 text-gray-600">This product page is no longer available.</p><a href="/" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-gray-900 px-4 text-white">Browse products</a></main>
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-3 sm:px-4 md:py-6">
+      {productSlug && routeProduct && <article className="mb-5 grid gap-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:p-6">
+        {routeProduct.image_url && <SmartImage src={routeProduct.image_url} alt={routeProduct.title} priority fit="contain" className="aspect-square w-full rounded-xl bg-gray-50" />}
+        <div className="self-center"><nav aria-label="Breadcrumb" className="mb-3 text-sm text-gray-500"><a href="/" className="underline">Products</a> / {routeProduct.title}</nav><h1 className="text-2xl font-bold text-gray-950 sm:text-3xl">{routeProduct.title}</h1>
+          {routeProduct.description && <p className="mt-3 whitespace-pre-line leading-7 text-gray-700">{routeProduct.description}</p>}
+          <p className="mt-4 text-sm text-gray-600">Choose an available size and colour below to add this product to your cart.</p>
+        </div>
+      </article>}
       <style>{`
         @keyframes brand-gradient-shift {
           0%, 100% { background-position: 0% 50%; }
@@ -689,9 +716,9 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
             {t('hero.badge')}
           </span>
 
-          <h1 className="hero-copy-outline hidden min-w-0 whitespace-normal break-words text-[clamp(1.2rem,2.4vw,1.75rem)] font-bold leading-tight text-white md:block">
+          <HeroHeading className="hero-copy-outline hidden min-w-0 whitespace-normal break-words text-[clamp(1.2rem,2.4vw,1.75rem)] font-bold leading-tight text-white md:block">
             {t('hero.title')}
-          </h1>
+          </HeroHeading>
           <span className="hero-copy-outline flex items-center gap-1 text-[11px] font-bold leading-tight text-yellow-200 md:hidden">
             <Gift className="h-3.5 w-3.5 shrink-0 text-yellow-200" aria-hidden="true" />
             {t('seasonal.banner')}
@@ -898,7 +925,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
                     <div>
                       <div className="flex min-w-0 flex-col items-start justify-between gap-0.5 sm:flex-row sm:gap-3">
                         <h3 className="line-clamp-2 min-w-0 break-words text-xs font-semibold leading-snug text-gray-900 sm:text-base">
-                          {product.title}
+                          {product.slug ? <a href={`/products/${product.slug}/`} className="relative z-20 hover:underline">{product.title}</a> : product.title}
                         </h3>
 
                         <span className="whitespace-nowrap text-sm font-bold text-red-700 sm:text-lg">

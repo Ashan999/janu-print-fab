@@ -1,0 +1,33 @@
+[
+  {
+    "id": "fixture-product-1",
+    "slug": "fixture-custom-shirt",
+    "title": "Fixture Custom Shirt",
+    "description": "Local build fixture product; not a real catalogue item.",
+    "seo_title": "Fixture Custom Shirt | Janu Print Fab",
+    "seo_description": "Local-only product fixture used to verify generated SEO pages.",
+    "price": 2400,
+    "image_url": "/janu-print-fab.png",
+    "is_active": true,
+    "is_published": true,
+    "out_of_stock": true
+  },
+  {
+    "id": "fixture-product-2",
+    "slug": "fixture-unpublished-shirt",
+    "title": "Fixture Unpublished Shirt",
+    "price": 1000,
+    "image_url": "/janu-print-fab.png",
+    "is_active": true,
+    "is_published": false
+  },
+  {
+    "id": "fixture-product-3",
+    "slug": "fixture-inactive-shirt",
+    "title": "Fixture Inactive Shirt",
+    "price": 1000,
+    "image_url": "/janu-print-fab.png",
+    "is_active": false,
+    "is_published": true
+  }
+]
