@@ -46,15 +46,6 @@ export default function Navbar({
   return (
     <>
       <header className="site-header sticky top-0 z-40 border-b border-gray-200 bg-white/95 backdrop-blur">
-      <div className="holiday-led-string" aria-hidden="true">
-        {[-0.2, -1.7, -0.8, -2.3, -1.1, -0.4, -2.6, -1.5, -0.6, -2.1, -1.3, -0.1, -2.4, -0.9, -1.9, -0.5, -2.8, -1.2].map((delay, index) => (
-          <span
-            key={index}
-            className="holiday-led"
-            style={{ left: `${(index / 17) * 100}%`, animationDelay: `${delay}s` }}
-          />
-        ))}
-      </div>
       <div className="mx-auto flex min-h-12 max-w-6xl items-center justify-between gap-1 px-2 sm:gap-2 sm:px-4 md:min-h-14">
         <button
           onClick={() => changeTab('gallery')}

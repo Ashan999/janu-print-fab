@@ -698,16 +698,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
           }
       `}</style>
 
-      <section className="hero-gradient relative mb-2 flex min-h-[46px] items-center justify-between gap-1 overflow-hidden rounded-xl bg-[linear-gradient(115deg,#064e3b,#166534,#15803d,#ca8a04,#facc15,#166534)] px-2.5 py-1.5 text-white shadow-sm shadow-emerald-950/20 sm:mb-4 sm:rounded-2xl md:min-h-0 md:flex-row md:items-center md:gap-3 md:rounded-2xl md:p-4 lg:p-5">
-          <div className="hero-led-string" aria-hidden="true">
-            {[-0.2, -1.7, -0.8, -2.3, -1.1, -0.4, -2.6, -1.5, -0.6, -2.1, -1.3, -0.1, -2.4, -0.9, -1.9, -0.5, -2.8, -1.2].map((delay, index) => (
-              <span
-                key={index}
-                className="hero-led"
-                style={{ left: `${(index / 17) * 100}%`, animationDelay: `${delay}s` }}
-              />
-            ))}
-          </div>
+      <section className="hero-gradient relative mb-2 flex min-h-[46px] items-center justify-between gap-1 overflow-hidden rounded-xl bg-[linear-gradient(115deg,#1e3a8a,#2563eb,#7c3aed,#a855f7,#2563eb)] px-2.5 py-1.5 text-white shadow-sm shadow-emerald-950/20 sm:mb-4 sm:rounded-2xl md:min-h-0 md:flex-row md:items-center md:gap-3 md:rounded-2xl md:p-4 lg:p-5">
           <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 hidden h-64 w-64 rounded-full bg-indigo-300/25 blur-3xl md:block" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-24 -left-10 hidden h-56 w-56 rounded-full bg-blue-300/20 blur-3xl md:block" />
           <div className="relative z-20 min-w-0 max-w-xl">
