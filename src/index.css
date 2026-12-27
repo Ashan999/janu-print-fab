@@ -163,14 +163,14 @@ body {
 .holiday-product-art::before {
   top: 5px;
   left: 5px;
-  content: '🎄';
+  content: '✨';
   font-size: 13px;
 }
 
 .holiday-product-art::after {
   bottom: 4px;
   left: 6px;
-  content: '❄';
+  content: '🎆';
   color: #fff;
   font-size: 14px;
 }
