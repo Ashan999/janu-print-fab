@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ShoppingBag, LogOut, User, UserRound, ShieldCheck, Palette, Shirt, ClipboardList, ChevronDown, Snowflake,
+  ShoppingBag, LogOut, User, UserRound, ShieldCheck, Palette, Shirt, ClipboardList, ChevronDown, Sparkles,
 } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { useLang } from '../i18n/LanguageContext'
@@ -60,7 +60,7 @@ export default function Navbar({
           onClick={() => changeTab('gallery')}
           className="flex min-w-max shrink-0 items-center gap-1 whitespace-nowrap text-[15px] font-bold tracking-tight text-gray-900 focus-visible:ring-2 ring-indigo-500 sm:gap-2 sm:text-lg"
         >
-          <Snowflake className="h-4 w-4 shrink-0 text-emerald-700 sm:h-5 sm:w-5" aria-hidden="true" />
+          <Sparkles className="h-4 w-4 shrink-0 text-emerald-700 sm:h-5 sm:w-5" aria-hidden="true" />
           <span className="whitespace-nowrap text-[#14532d]">
             Janu Print <span className="text-[#a16207]">| Fab</span>
           </span>

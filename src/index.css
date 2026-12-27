@@ -68,14 +68,14 @@ body {
 .seasonal-site {
   background-image:
     radial-gradient(ellipse at 0% 12%, rgb(22 101 52 / 5%), transparent 26rem),
-    radial-gradient(ellipse at 100% 78%, rgb(185 28 28 / 4%), transparent 28rem),
+    radial-gradient(ellipse at 100% 78%, rgb(202 138 4 / 6%), transparent 28rem),
     linear-gradient(180deg, #f8fbff, #f1f5fb);
 }
 
 .site-header {
   position: sticky;
   border-top: 3px solid transparent;
-  border-image: linear-gradient(90deg, #166534 0 34%, #b91c1c 34% 67%, #166534 67%) 1;
+  border-image: linear-gradient(90deg, #166534 0 34%, #ca8a04 34% 67%, #166534 67%) 1;
 }
 
 .holiday-led-string {
