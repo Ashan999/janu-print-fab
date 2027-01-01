@@ -638,7 +638,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-3 py-3 sm:px-4 md:py-6">
+    <div className="mx-auto w-full max-w-[1600px] px-3 py-3 sm:px-4 md:px-6 md:py-6 2xl:px-8">
       {productSlug && routeProduct && <article className="mb-5 grid gap-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] sm:p-6">
         {routeProduct.image_url && <SmartImage src={routeProduct.image_url} alt={routeProduct.title} priority fit="contain" className="aspect-square w-full rounded-xl bg-gray-50" />}
         <div className="self-center"><nav aria-label="Breadcrumb" className="mb-3 text-sm text-gray-500"><a href="/" className="underline">Products</a> / {routeProduct.title}</nav><h1 className="text-2xl font-bold text-gray-950 sm:text-3xl">{routeProduct.title}</h1>
@@ -772,7 +772,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
 
       {loading ? (
         <div
-          className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 lg:gap-4 2xl:grid-cols-5"
           role="status"
           aria-label={t('gallery.loading')}
         >
@@ -845,7 +845,7 @@ export default function PrintGallery({ onGoToCustom, onOpenAuth, user, isAdmin =
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4 lg:gap-4 2xl:grid-cols-5">
             {shownProducts.map((product, index) => {
               const price = getProductCalculatedPrice(product).price
               return (

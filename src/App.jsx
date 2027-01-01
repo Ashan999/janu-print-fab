@@ -190,7 +190,7 @@ export default function App() {
       )}
 
       <main>
-        <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-12"><div className="h-64 animate-pulse rounded-2xl bg-gray-100" /></div>}>
+        <Suspense fallback={<div className="mx-auto w-full max-w-[1600px] px-4 py-12 md:px-6 2xl:px-8"><div className="h-64 animate-pulse rounded-2xl bg-gray-100" /></div>}>
           {activeTab === 'gallery' && (
             <PrintGallery
               productSlug={productSlug}

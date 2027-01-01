@@ -46,7 +46,7 @@ export default function Navbar({
   return (
     <>
       <header className="site-header sticky top-0 z-40 border-b border-gray-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex min-h-12 max-w-6xl items-center justify-between gap-1 px-2 sm:gap-2 sm:px-4 md:min-h-14">
+      <div className="mx-auto flex min-h-12 w-full max-w-[1600px] items-center justify-between gap-1 px-2 sm:gap-2 sm:px-4 md:min-h-14 md:px-6 2xl:px-8">
         <button
           onClick={() => changeTab('gallery')}
           className="flex min-w-max shrink-0 items-center gap-1 whitespace-nowrap text-[15px] font-bold tracking-tight text-gray-900 focus-visible:ring-2 ring-indigo-500 sm:gap-2 sm:text-lg"
