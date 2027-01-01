@@ -8,6 +8,7 @@ import { useToast } from './ToastContext'
 import { useLang } from '../i18n/LanguageContext'
 import { SHOP, formatPrice } from '../config'
 import { useShopSettings } from '../lib/useShopSettings'
+import SmartImage from './SmartImage'
 
 const initialFieldErrors = { customerName: '', phone: '', address: '' }
 
@@ -531,8 +532,15 @@ export default function CartDrawer({ isOpen = false, onClose, user, onOpenAuth, 
 
                 <article
                   key={item.cartItemId}
-                  className="flex gap-3 rounded-2xl border border-gray-200 p-3"
+                  className="flex gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm"
                 >
+
+                  <SmartImage
+                    src={item.image_url}
+                    alt={getItemTitle(item)}
+                    className="h-28 w-24 shrink-0 rounded-xl bg-gray-50"
+                    imgClassName="object-contain"
+                  />
 
                   <div className="min-w-0 flex-1">
 
@@ -540,9 +548,21 @@ export default function CartDrawer({ isOpen = false, onClose, user, onOpenAuth, 
                       {getItemTitle(item)}
                     </h3>
 
-                    <p className="mt-1 text-sm text-gray-500">
-                      {item.color} / {item.size}
-                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700">
+                        {t('cart.shirtType')}: {item.t_shirt_type ? tl('shirt', item.t_shirt_type) : t('cart.tshirt')}
+                      </span>
+                      {item.size && (
+                        <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-800">
+                          {t('product.size').replace(/:$/, '')}: {item.size}
+                        </span>
+                      )}
+                      {item.color && (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                          {t('product.color').replace(/:$/, '')}: {tl('color', item.color)}
+                        </span>
+                      )}
+                    </div>
 
                     {item.notes && (
                       <p className="mt-1 text-xs text-gray-500">
@@ -574,7 +594,8 @@ export default function CartDrawer({ isOpen = false, onClose, user, onOpenAuth, 
                               Math.max(1, item.quantity - 1)
                             )
                           }
-                          className="min-h-10 min-w-10 p-2"
+                          aria-label="Decrease quantity"
+                          className="min-h-11 min-w-11 p-2"
                         >
                           <Minus className="mx-auto h-4 w-4" />
                         </button>
@@ -591,7 +612,8 @@ export default function CartDrawer({ isOpen = false, onClose, user, onOpenAuth, 
                               item.quantity + 1
                             )
                           }
-                          className="min-h-10 min-w-10 p-2"
+                          aria-label="Increase quantity"
+                          className="min-h-11 min-w-11 p-2"
                         >
                           <Plus className="mx-auto h-4 w-4" />
                         </button>
@@ -614,7 +636,7 @@ export default function CartDrawer({ isOpen = false, onClose, user, onOpenAuth, 
                           onClick={() =>
                             removeFromCart(item.cartItemId)
                           }
-                          className="mt-1 text-xs font-medium text-red-600"
+                          className="mt-1 min-h-11 px-2 text-xs font-medium text-red-600"
                         >
                           <Trash2 className="mr-1 inline h-3.5 w-3.5" />
                           Remove

@@ -169,8 +169,10 @@ export default function App() {
     setActiveTab('gallery')
   }
 
+  useEffect(() => { window.scrollTo(0, 0) }, [activeTab])
+
   return (
-    <div className="seasonal-site min-h-screen bg-gray-50 text-gray-900 pb-20 md:pb-8">
+    <div className="app-shell min-h-screen bg-gray-50 text-gray-900 pb-20 md:pb-8">
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}

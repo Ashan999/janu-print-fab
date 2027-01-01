@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ShoppingBag, LogOut, User, UserRound, ShieldCheck, Palette, Shirt, ClipboardList, ChevronDown, Sparkles,
+  ShoppingBag, LogOut, User, UserRound, ShieldCheck, Palette, Shirt, ClipboardList, ChevronDown,
 } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { useLang } from '../i18n/LanguageContext'
@@ -40,7 +40,7 @@ export default function Navbar({
 
   const mobileClass = (tab) =>
     `relative flex min-h-11 flex-col items-center justify-center gap-1 px-2 text-xs font-medium focus-visible:ring-2 ring-indigo-500 ${
-      activeTab === tab ? 'rounded-2xl bg-red-700 px-4 text-white shadow-sm' : 'text-gray-700'
+      activeTab === tab ? 'rounded-2xl bg-indigo-700 px-4 text-white shadow-sm' : 'text-gray-700'
     }`
 
   return (
@@ -51,9 +51,8 @@ export default function Navbar({
           onClick={() => changeTab('gallery')}
           className="flex min-w-max shrink-0 items-center gap-1 whitespace-nowrap text-[15px] font-bold tracking-tight text-gray-900 focus-visible:ring-2 ring-indigo-500 sm:gap-2 sm:text-lg"
         >
-          <Sparkles className="h-4 w-4 shrink-0 text-emerald-700 sm:h-5 sm:w-5" aria-hidden="true" />
-          <span className="whitespace-nowrap text-[#14532d]">
-            Janu Print <span className="text-[#a16207]">| Fab</span>
+          <span className="whitespace-nowrap text-gray-900">
+            Janu Print <span className="text-indigo-700">| Fab</span>
           </span>
         </button>
 
@@ -164,7 +163,7 @@ export default function Navbar({
       </div>
       </header>
 
-      <nav className="holiday-bottom-nav fixed bottom-0 left-0 right-0 z-40 flex justify-around border-t bg-white px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 flex justify-around border-t border-gray-200 bg-white px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 shadow-[0_-3px_12px_rgb(15_23_42/6%)] md:hidden">
         <button onClick={() => changeTab('gallery')} className={mobileClass('gallery')}>
           <Shirt className="w-5 h-5" />
           {t('nav.gallery')}
